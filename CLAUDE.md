@@ -184,7 +184,7 @@ The system uses **Casbin** (`casbin` crate v2) for Role-Based Access Control (RB
 - `POST /login` - Universal login (searches admin → psicologo → postulante by documento, returns JWT with role). Same `401` and same timing for unknown documento and wrong password; attempts limited per IP and failures per documento (`429`)
 - `POST /logout` - Cierra la sesión. Recibe `Authorization: Bearer <token>` y cierra su sesión en Redis (clave `sesion:{sub}`, valor `jti`): desde ese momento el token responde 401. Devuelve 204 incluso si el token está expirado o la sesión ya estaba cerrada, para que el cliente pueda limpiar su sesión local.
 
-Example HTTP requests are in `cmd/api/http/dev/*.http` files; run `auth/login.http` first (JetBrains HTTP Client stores the tokens as global variables). Never commit tokens.
+Example HTTP requests are in `cmd/api/http/dev/*.http` files; run `auth/login.http` first (JetBrains HTTP Client stores the tokens as global variables). Never commit tokens. `postman/quiz-generator.postman_collection.json` is generated from them by `make postman` (`postman/http_a_postman.py`): regenerate it whenever a `.http` file changes, never edit it by hand.
 
 Error bodies are always `{"error": "..."}` (also for malformed JSON, query or path). Estado values are snake_case everywhere: `creado`, `en_proceso`, `finalizado`.
 

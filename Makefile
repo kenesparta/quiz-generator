@@ -1,4 +1,6 @@
-.PHONY: fmt lint test check cobertura audit deny hooks dev run run-log
+.PHONY: fmt lint test check cobertura audit deny hooks dev run run-log postman
+
+PYTHON ?= python3
 
 # Formatear el workspace
 fmt:
@@ -41,3 +43,7 @@ run:
 
 run-log:
 	RUST_LOG=quizz_api=info cargo run -p quizz-api --bin quizz
+
+# Regenera la colección Postman desde cmd/api/http/dev/*.http (en Windows: make postman PYTHON=python)
+postman:
+	$(PYTHON) postman/http_a_postman.py

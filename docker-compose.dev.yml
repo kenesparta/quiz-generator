@@ -1,7 +1,8 @@
 services:
   mongodb:
     container_name: quizz-mongodb
-    image: mongo:8.0
+    # Versión exacta, la misma que el test e2e (VERSION_MONGO en cmd/api/tests/api_e2e.rs).
+    image: mongo:8.0.38
     # Solo en loopback: con credenciales conocidas, no deben quedar expuestas en la red local.
     ports:
       - "127.0.0.1:27017:27017"

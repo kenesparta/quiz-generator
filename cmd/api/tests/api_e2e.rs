@@ -28,6 +28,9 @@ const ADMIN_PASSWORD: &str = "clave-admin-de-pruebas";
 // Holgado para todos los logins del recorrido; el último paso lo agota a propósito.
 const MAX_INTENTOS_POR_IP: u64 = 60;
 const MAX_FALLOS_POR_DOCUMENTO: u64 = 3;
+// Versión exacta, la misma que en docker-compose.dev.yml. Con la etiqueta `8.0` el CI cambiaba
+// de versión sin aviso: con 8.0.34 MongoDB no arrancaba en el kernel de los runners (6.19+).
+const VERSION_MONGO: &str = "8.0.38";
 
 struct Entorno {
     url: String,
@@ -38,7 +41,7 @@ struct Entorno {
 }
 
 async fn levantar() -> Entorno {
-    let mongo = GenericImage::new("mongo", "8.0")
+    let mongo = GenericImage::new("mongo", VERSION_MONGO)
         .with_exposed_port(27017.tcp())
         .with_wait_for(WaitFor::message_on_stdout("Waiting for connections"))
         .start()

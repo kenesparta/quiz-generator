@@ -4,6 +4,7 @@
 [advisories]
 ignore = [
     { id = "RUSTSEC-2026-0249", reason = "smartstring sin mantenimiento, sin vulnerabilidad conocida; lo exige casbin (via rhai). Revisar al actualizar casbin." },
+    { id = "RUSTSEC-2026-0440", reason = "astral-tokio-tar sin mantenimiento desde el 2026-11-03, sin vulnerabilidad conocida; solo lo usa testcontainers (dev-dependency del test e2e), tambien en su ultima version 0.28.0. Revisar al actualizar testcontainers." },
 ]
 
 [licenses]

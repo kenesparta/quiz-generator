@@ -3,8 +3,10 @@
 
 # Ejecuta estos logins primero. El cliente HTTP de JetBrains guarda cada token como variable
 # global (token_postulante, token_psicologo, token_admin) y los demás archivos la usan en
-# `Authorization: Bearer {{token_...}}`. Con REST Client de VS Code, copia el token de la
-# respuesta en una variable `@token_...` del archivo que vayas a usar.
+# `Authorization: Bearer {{token_...}}`.
+# REST Client de VS Code no sirve: no ejecuta los `> {% ... %}`, los envía como parte del
+# cuerpo y la API responde 400 ("trailing characters"). Fuera de JetBrains usa la colección
+# de Postman (postman/quiz-generator.postman_collection.json), que genera `make postman`.
 # No versiones tokens: caducan y son firmas reales del secreto de quien los generó.
 
 ### Login como postulante

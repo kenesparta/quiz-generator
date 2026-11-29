@@ -36,6 +36,54 @@ impl Psicologo {
         colegiatura: String,
         password: String,
     ) -> Result<Self, PsicologoError> {
+        Self::construir(
+            id,
+            nombre,
+            primer_apellido,
+            segundo_apellido,
+            documento,
+            especialidad,
+            colegiatura,
+            Some(password),
+        )
+    }
+
+    /// Valida los datos para editar un psicólogo existente; si `password` es `None`, el
+    /// repositorio conserva el hash actual.
+    #[allow(clippy::too_many_arguments)]
+    pub fn para_actualizar(
+        id: String,
+        nombre: String,
+        primer_apellido: String,
+        segundo_apellido: String,
+        documento: String,
+        especialidad: String,
+        colegiatura: String,
+        password: Option<String>,
+    ) -> Result<Self, PsicologoError> {
+        Self::construir(
+            id,
+            nombre,
+            primer_apellido,
+            segundo_apellido,
+            documento,
+            especialidad,
+            colegiatura,
+            password,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn construir(
+        id: String,
+        nombre: String,
+        primer_apellido: String,
+        segundo_apellido: String,
+        documento: String,
+        especialidad: String,
+        colegiatura: String,
+        password: Option<String>,
+    ) -> Result<Self, PsicologoError> {
         let id = PsicologoID::new(&id)?;
 
         if nombre.trim().is_empty() {
@@ -53,7 +101,9 @@ impl Psicologo {
         if colegiatura.trim().is_empty() {
             return Err(PsicologoError::ColegiaturaVacia);
         }
-        if password.trim().is_empty() {
+        if let Some(ref hash) = password
+            && hash.trim().is_empty()
+        {
             return Err(PsicologoError::HashVacio);
         }
 
@@ -65,7 +115,7 @@ impl Psicologo {
             documento: documento_vo.value().clone(),
             especialidad: especialidad.trim().to_string(),
             colegiatura: colegiatura.trim().to_string(),
-            password: Some(password),
+            password,
         })
     }
 }
@@ -264,5 +314,34 @@ mod tests {
             "".to_string(),
         );
         assert!(matches!(result.unwrap_err(), PsicologoError::HashVacio));
+    }
+
+    #[test]
+    fn para_actualizar_permite_omitir_password_pero_rechaza_hash_vacio() {
+        let sin_password = Psicologo::para_actualizar(
+            valid_id(),
+            " Maria ".to_string(),
+            " Garcia ".to_string(),
+            " Lopez ".to_string(),
+            valid_documento(),
+            "Psicologia Organizacional".to_string(),
+            valid_colegiatura(),
+            None,
+        )
+        .unwrap();
+        assert!(sin_password.password.is_none());
+        assert_eq!(sin_password.nombre, "Maria");
+
+        let hash_vacio = Psicologo::para_actualizar(
+            valid_id(),
+            "Maria".to_string(),
+            "Garcia".to_string(),
+            "Lopez".to_string(),
+            valid_documento(),
+            "Psicologia Organizacional".to_string(),
+            valid_colegiatura(),
+            Some("   ".to_string()),
+        );
+        assert!(matches!(hash_vacio.unwrap_err(), PsicologoError::HashVacio));
     }
 }

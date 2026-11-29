@@ -351,6 +351,12 @@ mod tests {
                 Psicologo,
                 Escribir,
             ),
+            (
+                put.clone(),
+                format!("/psicologos/{ID}"),
+                Psicologo,
+                Actualizar,
+            ),
             (delete, format!("/psicologos/{ID}"), Psicologo, Eliminar),
             (get.clone(), "/respuestas".into(), Respuesta, Leer),
             (
@@ -414,6 +420,7 @@ mod tests {
     async fn una_ruta_codificada_no_salta_la_autorizacion() {
         let app = app().await;
         let postulante = token(Rol::Postulante);
+        let psicologo = token(Rol::Psicologo);
         for uri in [
             format!("/%61dmins/{ID}"),
             format!("/%70sicologos/{ID}"),
@@ -422,6 +429,14 @@ mod tests {
         ] {
             let estado = estado(&app, Method::POST, &uri, Some(&postulante)).await;
             assert_eq!(estado, StatusCode::FORBIDDEN, "{uri}");
+        }
+        for metodo in [Method::POST, Method::PUT] {
+            for uri in [format!("/psicologos/{ID}"), format!("/%70sicologos/{ID}")] {
+                for (rol, tok) in [("postulante", &postulante), ("psicologo", &psicologo)] {
+                    let estado = estado(&app, metodo.clone(), &uri, Some(tok)).await;
+                    assert_eq!(estado, StatusCode::FORBIDDEN, "{rol} {metodo} {uri}");
+                }
+            }
         }
     }
 

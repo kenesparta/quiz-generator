@@ -968,17 +968,130 @@ async fn flujo_completo_y_controles_de_acceso() {
         assert!(!lista.to_string().contains("$2"), "{ruta}: {lista}");
     }
 
-    // Solo el admin elimina un psicólogo. Su token deja de valer en el acto, ya no inicia
-    // sesión, y la revisión que calificó conserva su firma.
+    // Solo el admin crea, edita o elimina un psicólogo (panel de administración).
+    // Editar el perfil sin enviar password conserva su sesión; enviar password nuevo la revoca;
+    // y las revisiones ya calificadas conservan la firma de aquel momento.
     let ruta_psicologo = format!("/psicologos/{psicologo}");
     let (_, lista) = e
         .pedir(Method::GET, "/psicologos", Some(&admin), None)
         .await;
     assert_eq!(
+        lista["items"][0]["_links"]["editar"],
+        json!({ "href": ruta_psicologo, "method": "PUT" }),
+        "{lista}"
+    );
+    assert_eq!(
         lista["items"][0]["_links"]["eliminar"],
         json!({ "href": ruta_psicologo, "method": "DELETE" }),
         "{lista}"
     );
+    let cuerpo_edicion = json!({
+        "nombre": "Maria Elena",
+        "primer_apellido": "Garcia",
+        "segundo_apellido": "Lopez",
+        "documento": "44556677",
+        "especialidad": "Organizacional",
+        "colegiatura": "CPsP-999",
+    });
+    for tok in [&token_a, &token_psicologo] {
+        let (estado, _) = e
+            .pedir(
+                Method::POST,
+                "/psicologos/99999999-e5f6-7890-abcd-ef1234567890",
+                Some(tok),
+                Some(json!({
+                    "nombre": "Otro", "primer_apellido": "Psico", "segundo_apellido": "Mas",
+                    "documento": "66778899", "especialidad": "Clinica", "colegiatura": "CPsP-777",
+                    "password": "clave-del-psicologo",
+                })),
+            )
+            .await;
+        assert_eq!(estado, StatusCode::FORBIDDEN);
+        let (estado, _) = e
+            .pedir(
+                Method::PUT,
+                &ruta_psicologo,
+                Some(tok),
+                Some(cuerpo_edicion.clone()),
+            )
+            .await;
+        assert_eq!(estado, StatusCode::FORBIDDEN);
+    }
+
+    // Edición de perfil sin tocar password: el token actual sigue vigente.
+    let (estado, cuerpo) = e
+        .pedir(
+            Method::PUT,
+            &ruta_psicologo,
+            Some(&admin),
+            Some(cuerpo_edicion.clone()),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    let (_, lista) = e
+        .pedir(Method::GET, "/psicologos", Some(&admin), None)
+        .await;
+    assert_eq!(lista["items"][0]["nombre"], "Maria Elena");
+    assert_eq!(lista["items"][0]["especialidad"], "Organizacional");
+    assert_eq!(lista["items"][0]["colegiatura"], "CPsP-999");
+    let (estado, _) = e
+        .pedir(Method::GET, "/revisiones", Some(&token_psicologo), None)
+        .await;
+    assert_eq!(estado, StatusCode::OK);
+
+    // Edición inexistente -> 404; DNI inválido o password corta -> 400.
+    let (estado, _) = e
+        .pedir(
+            Method::PUT,
+            "/psicologos/99999999-e5f6-7890-abcd-ef1234567890",
+            Some(&admin),
+            Some(cuerpo_edicion.clone()),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::NOT_FOUND);
+    let mut edicion_dni_invalido = cuerpo_edicion.clone();
+    edicion_dni_invalido["documento"] = json!("1234567");
+    let (estado, _) = e
+        .pedir(
+            Method::PUT,
+            &ruta_psicologo,
+            Some(&admin),
+            Some(edicion_dni_invalido),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+    let mut edicion_password_corta = cuerpo_edicion.clone();
+    edicion_password_corta["password"] = json!("corta");
+    let (estado, _) = e
+        .pedir(
+            Method::PUT,
+            &ruta_psicologo,
+            Some(&admin),
+            Some(edicion_password_corta),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::BAD_REQUEST);
+
+    // Edición con password nuevo: revoca la sesión actual en el acto.
+    let mut edicion_con_password = cuerpo_edicion;
+    edicion_con_password["password"] = json!("nueva-clave-psicologo");
+    let (estado, cuerpo) = e
+        .pedir(
+            Method::PUT,
+            &ruta_psicologo,
+            Some(&admin),
+            Some(edicion_con_password),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    let (estado, _) = e
+        .pedir(Method::GET, "/revisiones", Some(&token_psicologo), None)
+        .await;
+    assert_eq!(estado, StatusCode::UNAUTHORIZED);
+    let (estado, _) = e.login("44556677", "clave-del-psicologo").await;
+    assert_eq!(estado, StatusCode::UNAUTHORIZED);
+    let token_psicologo = e.token("44556677", "nueva-clave-psicologo").await;
+
     let (estado, _) = e
         .pedir(
             Method::DELETE,
@@ -1001,7 +1114,7 @@ async fn flujo_completo_y_controles_de_acceso() {
         .pedir(Method::GET, "/revisiones", Some(&token_psicologo), None)
         .await;
     assert_eq!(estado, StatusCode::UNAUTHORIZED);
-    let (estado, _) = e.login("44556677", "clave-del-psicologo").await;
+    let (estado, _) = e.login("44556677", "nueva-clave-psicologo").await;
     assert_eq!(estado, StatusCode::UNAUTHORIZED);
     let (estado, _) = e
         .pedir(Method::DELETE, &ruta_psicologo, Some(&admin), None)
@@ -1059,6 +1172,44 @@ async fn flujo_completo_y_controles_de_acceso() {
         .await;
     assert_eq!(estado, StatusCode::CREATED, "{cuerpo}");
     let token_carlos = e.token("55667788", "clave-de-carlos").await;
+
+    // Editar un psicólogo con el DNI de otro responde 409.
+    let ana = "c3d4e5f6-a7b8-9012-cdef-123456789012";
+    let (estado, _) = e
+        .pedir(
+            Method::POST,
+            &format!("/psicologos/{ana}"),
+            Some(&admin),
+            Some(json!({
+                "nombre": "Ana", "primer_apellido": "Soto", "segundo_apellido": "Vega",
+                "documento": "66778899", "especialidad": "Clinica", "colegiatura": "CPsP-789",
+                "password": "clave-de-ana",
+            })),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::CREATED);
+    let (estado, _) = e
+        .pedir(
+            Method::PUT,
+            &format!("/psicologos/{ana}"),
+            Some(&admin),
+            Some(json!({
+                "nombre": "Ana", "primer_apellido": "Soto", "segundo_apellido": "Vega",
+                "documento": "55667788", "especialidad": "Clinica", "colegiatura": "CPsP-789",
+            })),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::CONFLICT);
+    let (estado, _) = e
+        .pedir(
+            Method::DELETE,
+            &format!("/psicologos/{ana}"),
+            Some(&admin),
+            None,
+        )
+        .await;
+    assert_eq!(estado, StatusCode::NO_CONTENT);
+
     let psicologos = e.db.collection::<Document>("psicologo");
     psicologos
         .update_one(
@@ -1067,6 +1218,18 @@ async fn flujo_completo_y_controles_de_acceso() {
         )
         .await
         .unwrap();
+    let (estado, _) = e
+        .pedir(
+            Method::PUT,
+            &format!("/psicologos/{carlos}"),
+            Some(&admin),
+            Some(json!({
+                "nombre": "Carlos", "primer_apellido": "Rodriguez", "segundo_apellido": "Diaz",
+                "documento": "55667788", "especialidad": "Clinica", "colegiatura": "CPsP-456",
+            })),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::NOT_FOUND);
     let (estado, _) = e.login("55667788", "clave-de-carlos").await;
     assert_eq!(estado, StatusCode::UNAUTHORIZED);
     let (_, lista) = e

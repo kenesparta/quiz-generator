@@ -168,6 +168,7 @@ The system uses **Casbin** (`casbin` crate v2) for Role-Based Access Control (RB
 - `/psicologos` - Admin only
   - `GET /psicologos` - List psychologists (without password hashes)
   - `POST /psicologos/{id}` - Create a psychologist
+  - `PUT /psicologos/{id}` - Update a psychologist (`404` if not found, `409` if `documento` collides); `password` is optional and, when provided, updates the hash and closes their active session in Redis
   - `DELETE /psicologos/{id}` - Delete a psychologist for good and close their session in Redis (their token gets `401` at once); `204`, or `404` if it does not exist. Revisiones they graded keep their signature (`firma`, stored when grading). Three steps (`EliminarPsicologo`): mark (`eliminado: true`, login ignores it) → close the session → delete; if Redis fails it answers `503` and leaves the psychologist marked, and repeating the request completes it. Login looks the account up again after opening the session, so a login racing the deletion gets no token
 - `/respuestas` - Manage exam lifecycle, submit answers
   - `GET /respuestas` - Unfinished respuestas of a candidate (a postulante gets their own; staff pass `postulante_id`)

@@ -98,7 +98,7 @@ pub struct SesionDePsicologo(pub web::Data<dyn Sesiones>);
 impl SesionPsicologo for SesionDePsicologo {
     async fn cerrar(&self, id: PsicologoID) -> Result<(), PsicologoError> {
         self.0.revocar(&id.to_string()).await.map_err(|e| {
-            warn!("psicologo {id} marcado para eliminar, pero su sesion sigue abierta: {e}");
+            warn!("no se pudo cerrar la sesion del psicologo {id}: {e}");
             PsicologoError::SesionNoCerrada
         })
     }

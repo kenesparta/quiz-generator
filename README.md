@@ -112,6 +112,7 @@ Routes are grouped by scope; each `cmd/api/src/controller/*/route.rs` is the sou
 - `/psicologos` (admin only)
   - `GET /psicologos` — list psychologists (never the password hash)
   - `POST /psicologos/{id}` — create a psychologist (`409` if the id or `documento` exists)
+  - `PUT /psicologos/{id}` — update a psychologist (`404` if not found, `409` if `documento` exists); `password` is optional and, when provided, replaces the hash and revokes their active session (`401` at once)
   - `DELETE /psicologos/{id}` — delete a psychologist and close their session, so their token is rejected (`401`) at once (`204`; `404` if it does not exist). Reviews they graded keep their signature. If the session cannot be closed it answers `503` and the psychologist stays marked (they cannot log in, they still appear in the list): repeat the request to finish
 - `/respuestas`
   - `GET /respuestas` — unfinished respuestas of a candidate (a candidate gets their own; staff pass `postulante_id`)

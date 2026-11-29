@@ -362,6 +362,119 @@
           "response": []
         },
         {
+          "name": "Listar Psicologos (solo admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/psicologos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "psicologos"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_admin}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Editar Psicologo sin cambiar password (solo admin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/psicologos/a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "psicologos",
+                "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_admin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Maria Elena\",\n  \"primer_apellido\": \"Garcia\",\n  \"segundo_apellido\": \"Lopez\",\n  \"documento\": \"44556677\",\n  \"especialidad\": \"Psicologia Clinica y de la Salud\",\n  \"colegiatura\": \"CPsP-12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Editar Psicologo cambiando password y cerrando su sesion activa (solo admin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/psicologos/a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "psicologos",
+                "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_admin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Maria Elena\",\n  \"primer_apellido\": \"Garcia\",\n  \"segundo_apellido\": \"Lopez\",\n  \"documento\": \"44556677\",\n  \"especialidad\": \"Psicologia Clinica y de la Salud\",\n  \"colegiatura\": \"CPsP-12345\",\n  \"password\": \"mi_password_seguro\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Eliminar Psicologo (solo admin): tambien cierra su sesion",
           "request": {
             "method": "DELETE",

@@ -64,9 +64,10 @@ impl<C: Cifrador, R: RepositorioLoginUniversalLectura, J: JwtProviderGenerateCon
             Err(error) => return Err(error),
         };
 
+        let hash_verificado = usuario.password;
         if !self
             .cifrador
-            .verificar(in_.password, usuario.password)
+            .verificar(in_.password, hash_verificado.clone())
             .await?
         {
             return Err(LoginUniversalError::PasswordIncorrecto);
@@ -85,12 +86,16 @@ impl<C: Cifrador, R: RepositorioLoginUniversalLectura, J: JwtProviderGenerateCon
             )
             .await?;
 
-        let sigue_existiendo = match self.repositorio.buscar_por_documento(in_.documento).await {
-            Ok(actual) => actual.id == usuario.id && actual.rol == usuario.rol,
+        let sigue_vigente = match self.repositorio.buscar_por_documento(in_.documento).await {
+            Ok(actual) => {
+                actual.id == usuario.id
+                    && actual.rol == usuario.rol
+                    && actual.password == hash_verificado
+            }
             Err(LoginUniversalError::UsuarioNoEncontrado) => false,
             Err(error) => return Err(error),
         };
-        if !sigue_existiendo {
+        if !sigue_vigente {
             self.sesiones
                 .cerrar(&jwt_object.key, &jwt_object.sesion_id)
                 .await?;
@@ -260,10 +265,49 @@ mod tests {
         assert_eq!(*sesiones.0.lock().unwrap(), ["usr-1"]);
     }
 
+    /// El usuario de [`UnUsuario`], cuya contraseña cambia justo después de la primera búsqueda
+    /// (mientras se verifica la anterior).
+    #[derive(Default)]
+    struct CambiaPasswordDuranteElLogin(Mutex<u32>);
+
+    impl RepositorioLoginUniversalLectura for CambiaPasswordDuranteElLogin {
+        async fn buscar_por_documento(
+            &self,
+            documento: String,
+        ) -> Result<UsuarioLogin, LoginUniversalError> {
+            let busquedas = {
+                let mut busquedas = self.0.lock().unwrap();
+                *busquedas += 1;
+                *busquedas
+            };
+            let mut usuario = UnUsuario.buscar_por_documento(documento).await?;
+            if busquedas > 1 {
+                usuario.password = "nuevo-hash".to_string();
+            }
+            Ok(usuario)
+        }
+    }
+
     #[tokio::test]
     async fn una_cuenta_eliminada_durante_el_login_no_recibe_token_ni_sesion() {
         let (resultado, cifrador, sesiones) = login_con(
             SeEliminaDuranteElLogin::default(),
+            "12345678",
+            "clave-correcta",
+        )
+        .await;
+        assert!(matches!(
+            resultado,
+            Err(LoginUniversalError::UsuarioNoEncontrado)
+        ));
+        assert_eq!(*cifrador.0.lock().unwrap(), ["real"]);
+        assert!(sesiones.0.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn un_cambio_de_contraseña_durante_el_login_no_recibe_token_ni_sesion() {
+        let (resultado, cifrador, sesiones) = login_con(
+            CambiaPasswordDuranteElLogin::default(),
             "12345678",
             "clave-correcta",
         )

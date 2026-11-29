@@ -105,12 +105,15 @@ pub mod enlaces {
         ])
     }
 
-    /// Un psicólogo: no hay un endpoint para leerlo, solo para eliminarlo.
+    /// Un psicólogo: solo el admin lo edita o elimina desde el panel de administración.
     pub fn psicologo(id: &str) -> Links {
-        Links::from([(
-            "eliminar".to_string(),
-            Link::delete(format!("/psicologos/{id}")),
-        )])
+        Links::from([
+            ("editar".to_string(), Link::put(format!("/psicologos/{id}"))),
+            (
+                "eliminar".to_string(),
+                Link::delete(format!("/psicologos/{id}")),
+            ),
+        ])
     }
 
     /// Una asignación (hoja de respuestas de un postulante) en el listado del personal.

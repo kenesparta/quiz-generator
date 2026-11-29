@@ -65,6 +65,52 @@ impl RepositorioPsicologoEscritura for PsicologoMongo {
         }
     }
 
+    async fn actualizar_psicologo(&self, psicologo: Psicologo) -> Result<(), PsicologoError> {
+        let mut campos = doc! {
+            "nombre": psicologo.nombre,
+            "primer_apellido": psicologo.primer_apellido,
+            "segundo_apellido": psicologo.segundo_apellido,
+            "documento": psicologo.documento,
+            "especialidad": psicologo.especialidad,
+            "colegiatura": psicologo.colegiatura,
+        };
+        if let Some(password) = psicologo.password {
+            campos.insert("password", password);
+        }
+
+        let resultado = match self
+            .get_collection()
+            .update_one(
+                doc! { "_id": psicologo.id.to_string(), CAMPO_ELIMINADO: { "$ne": true } },
+                doc! { "$set": campos },
+            )
+            .await
+        {
+            Ok(resultado) => resultado,
+            Err(e) if es_clave_duplicada(&e) => {
+                return Err(PsicologoError::PsicologoRepositorioError(
+                    RepositorioError::RegistroDuplicado,
+                ));
+            }
+            Err(e) => {
+                error!(
+                    "Database error while updating psicologo: id={}, error={}",
+                    psicologo.id, e
+                );
+                return Err(PsicologoError::PsicologoRepositorioError(
+                    RepositorioError::PersistenciaNoFinalizada,
+                ));
+            }
+        };
+
+        if resultado.matched_count == 0 {
+            return Err(PsicologoError::PsicologoRepositorioError(
+                RepositorioError::RegistroNoEncontrado,
+            ));
+        }
+        Ok(())
+    }
+
     async fn marcar_eliminado(&self, id: PsicologoID) -> Result<(), PsicologoError> {
         let resultado = self
             .get_collection()

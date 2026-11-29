@@ -11,6 +11,18 @@ pub struct RegistrarPsicologoDTO {
     pub password: String,
 }
 
+#[derive(Deserialize, Clone)]
+pub struct ActualizarPsicologoDTO {
+    pub nombre: String,
+    pub primer_apellido: String,
+    pub segundo_apellido: String,
+    pub documento: String,
+    pub especialidad: String,
+    pub colegiatura: String,
+    #[serde(default)]
+    pub password: Option<String>,
+}
+
 #[derive(Serialize)]
 #[allow(dead_code)]
 pub struct PsicologoResponseDTO {

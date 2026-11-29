@@ -1,4 +1,5 @@
 use crate::controller::auth::middleware::Autorizacion;
+use crate::controller::psicologo::actualizar_psicologo::ActualizarPsicologoController;
 use crate::controller::psicologo::eliminar_psicologo::EliminarPsicologoController;
 use crate::controller::psicologo::listar_psicologos::ListarPsicologosController;
 use crate::controller::psicologo::registrar_psicologo::PsicologoController;
@@ -13,6 +14,7 @@ pub fn psicologo(cfg: &mut web::ServiceConfig) {
             .service(
                 web::resource("/{id}")
                     .route(web::post().to(PsicologoController::create))
+                    .route(web::put().to(ActualizarPsicologoController::update))
                     .route(web::delete().to(EliminarPsicologoController::delete)),
             ),
     );

@@ -31,9 +31,8 @@ pub enum PsicologoError {
     #[error("Error al cifrar el password: {0}")]
     Cifrado(#[from] CifradoError),
 
-    /// La eliminación quedó a medias: el psicólogo está marcado (no puede iniciar sesión),
-    /// pero su sesión sigue abierta. Repetir la eliminación la completa.
-    #[error("No se pudo cerrar la sesion del psicologo; repita la eliminacion")]
+    /// No se pudo cerrar la sesión abierta en Redis tras eliminar o cambiar la contraseña.
+    #[error("No se pudo cerrar la sesion del psicologo; repita la operacion")]
     SesionNoCerrada,
 
     #[error("Error al manipular la base de datos: {0}")]

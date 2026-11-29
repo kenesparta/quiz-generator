@@ -18,6 +18,7 @@ p, admin, revision, leer
 p, admin, revision, eliminar
 p, admin, psicologo, leer
 p, admin, psicologo, escribir
+p, admin, psicologo, actualizar
 p, admin, psicologo, eliminar
 p, admin, admin, leer
 p, admin, admin, escribir

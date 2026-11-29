@@ -87,6 +87,10 @@ mod tests {
             Ok(())
         }
 
+        async fn actualizar_psicologo(&self, _: Psicologo) -> Result<(), PsicologoError> {
+            Ok(())
+        }
+
         async fn marcar_eliminado(&self, _: PsicologoID) -> Result<(), PsicologoError> {
             Ok(())
         }

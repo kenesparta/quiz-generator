@@ -92,6 +92,10 @@ mod tests {
             Ok(())
         }
 
+        async fn actualizar_psicologo(&self, _: Psicologo) -> Result<(), PsicologoError> {
+            Ok(())
+        }
+
         async fn marcar_eliminado(&self, id: PsicologoID) -> Result<(), PsicologoError> {
             self.anotar("marcar", id);
             if self.guardado.lock().unwrap().as_deref() != Some(&id.to_string()) {

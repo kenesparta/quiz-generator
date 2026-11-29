@@ -9,6 +9,15 @@ pub trait RepositorioPsicologoEscritura: Send + Sync {
         psicologo: Psicologo,
     ) -> impl Future<Output = Result<(), PsicologoError>> + Send;
 
+    /// Actualiza los datos de un psicólogo activo. Si `psicologo.password` es `Some`, reemplaza
+    /// también su hash; si es `None`, conserva el guardado. Falla con `RegistroNoEncontrado` si
+    /// no existe (o está marcado para eliminarse) y con `RegistroDuplicado` si otro psicólogo ya
+    /// usa ese `documento`.
+    fn actualizar_psicologo(
+        &self,
+        psicologo: Psicologo,
+    ) -> impl Future<Output = Result<(), PsicologoError>> + Send;
+
     /// Marca al psicólogo para eliminarlo: desde ese momento no puede iniciar sesión, aunque
     /// el registro sigue ahí. Es idempotente. Si no existe, `RegistroNoEncontrado`.
     fn marcar_eliminado(

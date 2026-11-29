@@ -1,3 +1,4 @@
+use crate::postulante::domain::error::documento::DocumentoError;
 use quizz_common::domain::value_objects::id::IdError;
 use quizz_common::domain::value_objects::password_plano::PasswordPlanoError;
 use quizz_common::provider::seguridad::CifradoError;
@@ -12,7 +13,7 @@ pub enum AdminError {
     NombreNoValido(String),
 
     #[error("Documento no valido: {0}")]
-    DocumentoNoValido(String),
+    DocumentoNoValido(#[from] DocumentoError),
 
     #[error("Password no valido: {0}")]
     PasswordNoValido(#[from] PasswordPlanoError),

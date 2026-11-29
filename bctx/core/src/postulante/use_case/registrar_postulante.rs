@@ -147,31 +147,47 @@ mod tests {
 
     #[tokio::test]
     async fn test_registrar_postulante_invalid_documento() {
-        let password_crypto = MockSeguridadPassword {
-            _cifrar_result: Ok("hashed_password".to_string()),
-        };
+        use crate::postulante::domain::error::documento::DocumentoError;
 
-        let repositorio = MockRepositorioPostulante {
-            _postulante: Mutex::new(None),
-            _result: Ok(()),
-        };
+        for (documento, esperado) in [
+            ("", DocumentoError::DocumentoNoValido),
+            ("1234567a", DocumentoError::DocumentoNoValido),
+            ("123", DocumentoError::TamanioDocumentoNoPermitido),
+            ("1234567", DocumentoError::TamanioDocumentoNoPermitido),
+            ("123456789", DocumentoError::TamanioDocumentoNoPermitido),
+        ] {
+            let password_crypto = MockSeguridadPassword {
+                _cifrar_result: Ok("hashed_password".to_string()),
+            };
 
-        let use_case = RegistrarPostulantePasswordTemporal::new(password_crypto, repositorio);
+            let repositorio = MockRepositorioPostulante {
+                _postulante: Mutex::new(None),
+                _result: Ok(()),
+            };
 
-        let result = use_case
-            .ejecutar(InputData {
-                id: "1".to_string(),
-                documento: "123".to_string(),
-                nombre: "John".to_string(),
-                primer_apellido: "Doe".to_string(),
-                segundo_apellido: "Smith".to_string(),
-                fecha_nacimiento: "1990-01-01".to_string(),
-                grado_instruccion: "SECUNDARIA".to_string(),
-                genero: "MASCULINO".to_string(),
-            })
-            .await;
+            let use_case = RegistrarPostulantePasswordTemporal::new(password_crypto, repositorio);
 
-        assert!(result.is_err());
+            let result = use_case
+                .ejecutar(InputData {
+                    id: "22d1adea-d489-486b-badf-8e0580ddd0c3".to_string(),
+                    documento: documento.to_string(),
+                    nombre: "John".to_string(),
+                    primer_apellido: "Doe".to_string(),
+                    segundo_apellido: "Smith".to_string(),
+                    fecha_nacimiento: "1990-01-01".to_string(),
+                    grado_instruccion: "SECUNDARIA".to_string(),
+                    genero: "MASCULINO".to_string(),
+                })
+                .await;
+
+            assert!(
+                matches!(
+                    result,
+                    Err(PostulanteError::PostulanteDocumentoError(ref e)) if *e == esperado
+                ),
+                "{documento}"
+            );
+        }
     }
 
     #[tokio::test]

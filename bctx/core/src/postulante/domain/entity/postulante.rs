@@ -98,28 +98,39 @@ mod tests {
 
     #[test]
     fn test_new_postulante_invalid_documento() {
-        let result = Postulante::new(
-            "e8635835-57fc-458f-8308-2f1bf8c1a0f4".to_string(),
-            "".to_string(),
-            "John".to_string(),
-            "Doe".to_string(),
-            "Smith".to_string(),
-            "1990-01-01".to_string(),
-            GradoInstruccion::Secundaria,
-            Genero::Masculino,
-            "$2a$12$b0a7aabc6PcLyAMKifb3pOCSwi8zgqf0ylujb8DgF3I1r.xn.Mrn2".to_string(),
-        );
-        assert!(matches!(
-            result.unwrap_err(),
-            PostulanteError::PostulanteDocumentoError(DocumentoError::DocumentoNoValido)
-        ));
+        for (documento, esperado) in [
+            ("", DocumentoError::DocumentoNoValido),
+            ("1234567A", DocumentoError::DocumentoNoValido),
+            ("CE001234", DocumentoError::DocumentoNoValido),
+            ("1234567", DocumentoError::TamanioDocumentoNoPermitido),
+            ("123456789", DocumentoError::TamanioDocumentoNoPermitido),
+        ] {
+            let result = Postulante::new(
+                "e8635835-57fc-458f-8308-2f1bf8c1a0f4".to_string(),
+                documento.to_string(),
+                "John".to_string(),
+                "Doe".to_string(),
+                "Smith".to_string(),
+                "1990-01-01".to_string(),
+                GradoInstruccion::Secundaria,
+                Genero::Masculino,
+                "$2a$12$b0a7aabc6PcLyAMKifb3pOCSwi8zgqf0ylujb8DgF3I1r.xn.Mrn2".to_string(),
+            );
+            assert!(
+                matches!(
+                    result.unwrap_err(),
+                    PostulanteError::PostulanteDocumentoError(ref e) if *e == esperado
+                ),
+                "{documento}"
+            );
+        }
     }
 
     #[test]
     fn test_new_postulante_invalid_nombre() {
         let result = Postulante::new(
             "e3e0081d-19ef-4b7b-8994-84e4aeaa3a49".to_string(),
-            "999000999".to_string(),
+            "99900099".to_string(),
             "".to_string(),
             "Doe".to_string(),
             "Smith".to_string(),

@@ -365,6 +365,20 @@ mod tests {
             StatusCode::SERVICE_UNAVAILABLE
         );
         assert_eq!(
+            ApiError::from(PostulanteError::PostulanteDocumentoError(
+                quizz_core::postulante::domain::error::documento::DocumentoError::TamanioDocumentoNoPermitido
+            ))
+            .status_code(),
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            ApiError::from(PsicologoError::DocumentoNoValido(
+                quizz_core::postulante::domain::error::documento::DocumentoError::DocumentoNoValido
+            ))
+            .status_code(),
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
             ApiError::from(LoginUniversalError::UsuarioNoEncontrado).to_string(),
             ApiError::from(LoginUniversalError::PasswordIncorrecto).to_string()
         );

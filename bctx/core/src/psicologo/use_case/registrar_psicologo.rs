@@ -1,3 +1,4 @@
+use crate::postulante::domain::value_object::documento::Documento;
 use crate::psicologo::domain::entity::psicologo::Psicologo;
 use crate::psicologo::domain::error::psicologo::PsicologoError;
 use crate::psicologo::provider::repositorio::RepositorioPsicologoEscritura;
@@ -31,6 +32,7 @@ impl<C: Cifrador, R: RepositorioPsicologoEscritura> RegistrarPsicologo<C, R> {
     }
 
     pub async fn ejecutar(&self, in_: InputData) -> Result<(), PsicologoError> {
+        let documento = Documento::new(&in_.documento)?;
         let password = PasswordPlano::new(in_.password)?;
         let hash = self.password_crypto.cifrar(password.into_inner()).await?;
         let psicologo = Psicologo::new(
@@ -38,7 +40,7 @@ impl<C: Cifrador, R: RepositorioPsicologoEscritura> RegistrarPsicologo<C, R> {
             in_.nombre,
             in_.primer_apellido,
             in_.segundo_apellido,
-            in_.documento,
+            documento.value().clone(),
             in_.especialidad,
             in_.colegiatura,
             hash,
@@ -153,5 +155,31 @@ mod tests {
 
         assert!(matches!(resultado, Err(PsicologoError::ColegiaturaVacia)));
         assert!(repositorio.0.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn un_documento_no_valido_se_rechaza_sin_calcular_el_hash() {
+        use crate::postulante::domain::error::documento::DocumentoError;
+
+        for (documento, esperado) in [
+            ("", DocumentoError::DocumentoNoValido),
+            ("1234567A", DocumentoError::DocumentoNoValido),
+            ("1234567", DocumentoError::TamanioDocumentoNoPermitido),
+            ("123456789", DocumentoError::TamanioDocumentoNoPermitido),
+        ] {
+            let (cifrador, repositorio) = (CifradorFalso::default(), RepositorioFalso::default());
+            let mut datos = entrada("una-clave-segura");
+            datos.documento = documento.to_string();
+            let resultado = RegistrarPsicologo::new(cifrador.clone(), repositorio.clone())
+                .ejecutar(datos)
+                .await;
+
+            assert!(
+                matches!(&resultado, Err(PsicologoError::DocumentoNoValido(e)) if *e == esperado),
+                "{documento:?}"
+            );
+            assert!(cifrador.0.lock().unwrap().is_empty());
+            assert!(repositorio.0.lock().unwrap().is_empty());
+        }
     }
 }

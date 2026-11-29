@@ -1,10 +1,10 @@
 use thiserror::Error;
 
-#[derive(Error, Debug, PartialEq)]
+#[derive(Error, Debug, Clone, PartialEq, Eq)]
 pub enum DocumentoError {
     #[error("El documento enviado no es válido")]
     DocumentoNoValido,
 
-    #[error("Tamaño del documento no permitido")]
+    #[error("El documento debe tener 8 dígitos")]
     TamanioDocumentoNoPermitido,
 }

@@ -360,6 +360,43 @@ async fn flujo_completo_y_controles_de_acceso() {
 
     let postulante_a = "e17439e0-79e1-47e3-b5f9-5b54367fa290";
     let postulante_b = "d4e92ac2-882a-4e46-ae56-b2361ac5327e";
+    for dni_invalido in ["1234567", "123456789", "1234567A"] {
+        let (estado, cuerpo) = e
+            .pedir(
+                Method::POST,
+                &format!("/postulantes/{postulante_a}"),
+                Some(&admin),
+                Some(json!({
+                    "documento": dni_invalido,
+                    "nombre": "Juan",
+                    "primer_apellido": "Perez",
+                    "segundo_apellido": "Quispe",
+                    "fecha_nacimiento": "1990-01-01",
+                    "grado_instruccion": "superior",
+                    "genero": "masculino",
+                })),
+            )
+            .await;
+        assert_eq!(estado, StatusCode::BAD_REQUEST, "{dni_invalido}: {cuerpo}");
+
+        let (estado, cuerpo) = e
+            .pedir(
+                Method::POST,
+                "/psicologos/a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+                Some(&admin),
+                Some(json!({
+                    "nombre": "Maria",
+                    "primer_apellido": "Garcia",
+                    "segundo_apellido": "Lopez",
+                    "documento": dni_invalido,
+                    "especialidad": "Clinica",
+                    "colegiatura": "CPsP-123",
+                    "password": "clave-del-psicologo",
+                })),
+            )
+            .await;
+        assert_eq!(estado, StatusCode::BAD_REQUEST, "{dni_invalido}: {cuerpo}");
+    }
     let clave_a = e
         .registrar_postulante(&admin, postulante_a, "71111111")
         .await;

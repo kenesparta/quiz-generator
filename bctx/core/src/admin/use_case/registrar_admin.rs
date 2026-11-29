@@ -1,6 +1,7 @@
 use crate::admin::domain::entity::admin::Admin;
 use crate::admin::domain::error::admin::AdminError;
 use crate::admin::provider::repositorio::RepositorioAdminEscritura;
+use crate::postulante::domain::value_object::documento::Documento;
 use quizz_common::domain::value_objects::password_plano::PasswordPlano;
 use quizz_common::provider::seguridad::Cifrador;
 
@@ -29,6 +30,7 @@ impl<C: Cifrador, R: RepositorioAdminEscritura> RegistrarAdmin<C, R> {
     }
 
     pub async fn ejecutar(&self, in_: InputData) -> Result<(), AdminError> {
+        let documento = Documento::new(&in_.documento)?;
         let password = PasswordPlano::new(in_.password)?;
         let hash = self.password_crypto.cifrar(password.into_inner()).await?;
         let admin = Admin::new(
@@ -36,7 +38,7 @@ impl<C: Cifrador, R: RepositorioAdminEscritura> RegistrarAdmin<C, R> {
             in_.nombre,
             in_.primer_apellido,
             in_.segundo_apellido,
-            in_.documento,
+            documento.value().clone(),
             hash,
         )?;
         self.repositorio.registrar_admin(admin).await?;
@@ -127,14 +129,15 @@ mod tests {
 
     #[tokio::test]
     async fn un_documento_no_valido_no_se_guarda() {
-        let repositorio = RepositorioFalso::default();
+        let (cifrador, repositorio) = (CifradorFalso::default(), RepositorioFalso::default());
         let mut datos = entrada("una-clave-segura");
         datos.documento = "123".to_string();
-        let resultado = RegistrarAdmin::new(CifradorFalso::default(), repositorio.clone())
+        let resultado = RegistrarAdmin::new(cifrador.clone(), repositorio.clone())
             .ejecutar(datos)
             .await;
 
         assert!(matches!(resultado, Err(AdminError::DocumentoNoValido(_))));
+        assert!(cifrador.0.lock().unwrap().is_empty());
         assert!(repositorio.0.lock().unwrap().is_empty());
     }
 }

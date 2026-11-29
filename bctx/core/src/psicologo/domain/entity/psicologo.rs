@@ -46,8 +46,7 @@ impl Psicologo {
                 "primer apellido vacio".to_string(),
             ));
         }
-        let documento_vo = Documento::new(&documento)
-            .map_err(|e| PsicologoError::DocumentoNoValido(e.to_string()))?;
+        let documento_vo = Documento::new(&documento)?;
         if especialidad.trim().is_empty() {
             return Err(PsicologoError::EspecialidadVacia);
         }
@@ -187,20 +186,33 @@ mod tests {
 
     #[test]
     fn test_invalid_documento() {
-        let result = Psicologo::new(
-            valid_id(),
-            "Maria".to_string(),
-            "Garcia".to_string(),
-            "Lopez".to_string(),
-            "12".to_string(),
-            "Psicologia Clinica".to_string(),
-            valid_colegiatura(),
-            valid_password(),
-        );
-        assert!(matches!(
-            result.unwrap_err(),
-            PsicologoError::DocumentoNoValido(_)
-        ));
+        use crate::postulante::domain::error::documento::DocumentoError;
+
+        for (documento, esperado) in [
+            ("12", DocumentoError::TamanioDocumentoNoPermitido),
+            ("1234567", DocumentoError::TamanioDocumentoNoPermitido),
+            ("123456789", DocumentoError::TamanioDocumentoNoPermitido),
+            ("1234567A", DocumentoError::DocumentoNoValido),
+            ("CE001234", DocumentoError::DocumentoNoValido),
+        ] {
+            let result = Psicologo::new(
+                valid_id(),
+                "Maria".to_string(),
+                "Garcia".to_string(),
+                "Lopez".to_string(),
+                documento.to_string(),
+                "Psicologia Clinica".to_string(),
+                valid_colegiatura(),
+                valid_password(),
+            );
+            assert!(
+                matches!(
+                    result.unwrap_err(),
+                    PsicologoError::DocumentoNoValido(ref e) if *e == esperado
+                ),
+                "{documento}"
+            );
+        }
     }
 
     #[test]

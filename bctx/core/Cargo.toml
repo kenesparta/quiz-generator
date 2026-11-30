@@ -12,7 +12,6 @@ workspace = true
 quizz-common = { path = "../common" }
 thiserror.workspace = true
 regex.workspace = true
-chrono.workspace = true
 
 [dev-dependencies]
 # Solo para #[tokio::test]: el dominio no depende de un runtime.

@@ -3,7 +3,7 @@ use crate::respuesta::domain::entity::evaluacion::Evaluacion;
 use crate::respuesta::domain::entity::revision::Firma;
 use crate::respuesta::domain::error::respuesta::{EstadoErr, RevisionErr};
 use crate::respuesta::domain::value_object::id::RespuestaID;
-use chrono::{DateTime, FixedOffset};
+use quizz_common::domain::value_objects::zona_horaria::FechaHora;
 use std::fmt;
 use std::str::FromStr;
 
@@ -29,13 +29,13 @@ pub struct Respuesta {
 impl Respuesta {
     /// Segundos dedicados al examen: desde el inicio hasta el fin o, si sigue en proceso, hasta
     /// `ahora`. `None` si no empezó o si las fechas guardadas no se pueden leer.
-    pub fn segundos_transcurridos(&self, ahora: DateTime<FixedOffset>) -> Option<i64> {
-        let inicio = DateTime::parse_from_rfc3339(&self.fecha_tiempo_inicio).ok()?;
+    pub fn segundos_transcurridos(&self, ahora: FechaHora) -> Option<i64> {
+        let inicio = FechaHora::parse_rfc3339(&self.fecha_tiempo_inicio).ok()?;
         let fin = match self.fecha_tiempo_fin.as_str() {
             "" => ahora,
-            fin => DateTime::parse_from_rfc3339(fin).ok()?,
+            fin => FechaHora::parse_rfc3339(fin).ok()?,
         };
-        Some(fin.signed_duration_since(inicio).num_seconds())
+        Some(fin.segundos_desde(inicio))
     }
 }
 
@@ -141,8 +141,8 @@ mod tests {
         }
     }
 
-    fn fecha(s: &str) -> DateTime<FixedOffset> {
-        DateTime::parse_from_rfc3339(s).unwrap()
+    fn fecha(s: &str) -> FechaHora {
+        FechaHora::parse_rfc3339(s).unwrap()
     }
 
     #[test]

@@ -3,7 +3,7 @@ use crate::respuesta::domain::entity::revision::{ExamenRevision, Firma, Revision
 use crate::respuesta::domain::error::respuesta::RespuestaError;
 use crate::respuesta::domain::value_object::id::RespuestaID;
 use crate::respuesta::provider::repositorio::{RepositorioFirma, RepositorioRealizarRevision};
-use chrono::{DateTime, FixedOffset};
+use quizz_common::domain::value_objects::zona_horaria::FechaHora;
 
 pub struct InputData {
     pub respuesta_id: String,
@@ -13,7 +13,7 @@ pub struct InputData {
     /// El psicólogo que califica: el sujeto del token. Solo un psicólogo califica, porque la
     /// revisión lleva su firma.
     pub psicologo_id: PsicologoID,
-    pub ahora: DateTime<FixedOffset>,
+    pub ahora: FechaHora,
 }
 
 pub struct InputDataExamen {
@@ -121,7 +121,7 @@ mod tests {
                 resultado: "apto".to_string(),
                 examenes: Vec::new(),
                 psicologo_id: PsicologoID::new(PSICOLOGA).unwrap(),
-                ahora: DateTime::parse_from_rfc3339("2026-10-16T10:00:00-05:00").unwrap(),
+                ahora: FechaHora::parse_rfc3339("2026-10-16T10:00:00-05:00").unwrap(),
             })
             .await
     }

@@ -1,25 +1,135 @@
-use chrono::{DateTime, FixedOffset, NaiveDateTime, Utc};
-use chrono_tz::America::Lima;
+use jiff::civil::{Date, DateTime};
+use jiff::fmt::temporal::Pieces;
+use jiff::tz::{Offset, TimeZone};
+use jiff::{Error as JiffError, Timestamp, Zoned};
 
-pub fn ahora_lima() -> DateTime<FixedOffset> {
-    Utc::now().with_timezone(&Lima).fixed_offset()
+fn zona_lima() -> TimeZone {
+    jiff::tz::get!("America/Lima")
 }
 
-pub fn utc_a_lima(dt: DateTime<Utc>) -> DateTime<FixedOffset> {
-    dt.with_timezone(&Lima).fixed_offset()
+/// Instante exacto junto al desplazamiento horario con el que se registró o leyó.
+///
+/// La igualdad y el orden comparan el instante real (`timestamp`), mientras que el formateo
+/// RFC 3339 conserva su `offset`.
+#[derive(Clone, Copy, Debug)]
+pub struct FechaHora {
+    timestamp: Timestamp,
+    offset: Offset,
 }
 
-/// Una fecha y hora sin zona interpretada como hora de Lima. `None` si no existe o es ambigua
-/// en esa zona.
-pub fn hora_de_lima(local: NaiveDateTime) -> Option<DateTime<FixedOffset>> {
-    local
-        .and_local_timezone(Lima)
-        .single()
-        .map(|fecha| fecha.fixed_offset())
+impl PartialEq for FechaHora {
+    fn eq(&self, other: &Self) -> bool {
+        self.timestamp == other.timestamp
+    }
 }
 
-pub fn formatear_rfc3339(dt: &DateTime<FixedOffset>) -> String {
-    dt.to_rfc3339_opts(chrono::SecondsFormat::Micros, false)
+impl Eq for FechaHora {}
+
+impl PartialOrd for FechaHora {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for FechaHora {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.timestamp.cmp(&other.timestamp)
+    }
+}
+
+impl FechaHora {
+    fn desde_zoned(zdt: &Zoned) -> Self {
+        Self {
+            timestamp: zdt.timestamp(),
+            offset: zdt.offset(),
+        }
+    }
+
+    /// Lee un texto RFC 3339 con desplazamiento explícito (`Z`, `+HH:MM`, `-HH:MM`).
+    pub fn parse_rfc3339(s: &str) -> Result<Self, JiffError> {
+        let timestamp: Timestamp = s.parse()?;
+        let pieces = Pieces::parse(s)?;
+        let offset = pieces
+            .offset()
+            .map(|o| o.to_numeric_offset())
+            .unwrap_or(Offset::UTC);
+        Ok(Self { timestamp, offset })
+    }
+
+    /// Fecha civil (`AAAA-MM-DD`) en el propio desplazamiento horario de este instante.
+    pub fn fecha_civil(self) -> Date {
+        self.offset.to_datetime(self.timestamp).date()
+    }
+
+    /// Desplazamiento respecto a UTC en segundos (p. ej. `-18000` para `-05:00`).
+    pub fn offset_segundos(self) -> i32 {
+        self.offset.seconds()
+    }
+
+    /// Segundos enteros transcurridos desde `inicio` hasta `self`.
+    pub fn segundos_desde(self, inicio: Self) -> i64 {
+        self.timestamp.duration_since(inicio.timestamp).as_secs()
+    }
+
+    /// `true` si este instante es posterior al reloj actual en UTC.
+    pub fn es_futura(self) -> bool {
+        self.timestamp > Timestamp::now()
+    }
+}
+
+/// Segundos actuales desde la época Unix (`1970-01-01T00:00:00Z`), para claims `iat`/`exp`.
+pub fn ahora_unix_segundos() -> i64 {
+    Timestamp::now().as_second()
+}
+
+pub fn ahora_lima() -> FechaHora {
+    FechaHora::desde_zoned(&Timestamp::now().to_zoned(zona_lima()))
+}
+
+pub fn utc_a_lima(utc: Timestamp) -> FechaHora {
+    FechaHora::desde_zoned(&utc.to_zoned(zona_lima()))
+}
+
+/// Convierte milisegundos desde la época Unix (incluidos negativos anteriores a 1970) a hora de
+/// Lima.
+pub fn milis_utc_a_lima(milis: i64) -> Option<FechaHora> {
+    Timestamp::from_millisecond(milis).ok().map(utc_a_lima)
+}
+
+/// Una fecha y hora sin zona (`"%Y-%m-%d %H:%M:%S"`) interpretada como hora de Lima. `None` si el
+/// formato no coincide o si la hora no existe / es ambigua en esa zona.
+pub fn hora_de_lima_str(texto: &str) -> Option<FechaHora> {
+    let local = DateTime::strptime("%Y-%m-%d %H:%M:%S", texto).ok()?;
+    hora_de_lima(local)
+}
+
+/// Una fecha y hora civil sin zona interpretada como hora de Lima. `None` si no existe o es
+/// ambigua en esa zona.
+pub fn hora_de_lima(local: DateTime) -> Option<FechaHora> {
+    zona_lima()
+        .to_ambiguous_zoned(local)
+        .unambiguous()
+        .ok()
+        .map(|zdt| FechaHora::desde_zoned(&zdt))
+}
+
+pub fn formatear_rfc3339(dt: &FechaHora) -> String {
+    let civil: DateTime = dt.offset.to_datetime(dt.timestamp);
+    let micros = civil.subsec_nanosecond() / 1_000;
+    let total_seg = dt.offset.seconds();
+    let signo = if total_seg < 0 { '-' } else { '+' };
+    let abs_seg = total_seg.unsigned_abs();
+    let horas_off = abs_seg / 3_600;
+    let min_off = (abs_seg % 3_600) / 60;
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{micros:06}{signo}{horas_off:02}:{min_off:02}",
+        civil.year(),
+        civil.month(),
+        civil.day(),
+        civil.hour(),
+        civil.minute(),
+        civil.second(),
+    )
 }
 
 #[cfg(test)]
@@ -31,8 +141,7 @@ mod tests {
     #[test]
     fn test_ahora_lima_tiene_offset_menos_5() {
         let ahora = ahora_lima();
-        let offset = ahora.offset().local_minus_utc();
-        assert_eq!(offset, LIMA_OFFSET_SECONDS);
+        assert_eq!(ahora.offset_segundos(), LIMA_OFFSET_SECONDS);
     }
 
     #[test]
@@ -45,17 +154,15 @@ mod tests {
 
     #[test]
     fn test_utc_a_lima_convierte_correctamente() {
-        let utc = Utc::now();
+        let utc = Timestamp::now();
         let lima = utc_a_lima(utc);
-        assert_eq!(lima.offset().local_minus_utc(), LIMA_OFFSET_SECONDS);
+        assert_eq!(lima.offset_segundos(), LIMA_OFFSET_SECONDS);
     }
 
     #[test]
     fn interpreta_una_hora_local_como_hora_de_lima() {
-        let local =
-            NaiveDateTime::parse_from_str("2026-01-05 10:00:00", "%Y-%m-%d %H:%M:%S").unwrap();
-        let lima = hora_de_lima(local).unwrap();
-        assert_eq!(lima.offset().local_minus_utc(), LIMA_OFFSET_SECONDS);
+        let lima = hora_de_lima_str("2026-01-05 10:00:00").unwrap();
+        assert_eq!(lima.offset_segundos(), LIMA_OFFSET_SECONDS);
         assert_eq!(formatear_rfc3339(&lima), "2026-01-05T10:00:00.000000-05:00");
     }
 }

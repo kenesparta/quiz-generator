@@ -1,16 +1,17 @@
 use crate::domain::value_objects::zona_horaria::ahora_lima;
-use chrono::{NaiveDate, ParseError};
+use jiff::Error as JiffError;
+use jiff::civil::Date;
 use std::fmt::{Display, Formatter};
 use thiserror::Error;
 
 /// La regla es "mayor a 10 años": se exigen 11 años cumplidos.
-const EDAD_MINIMA: u32 = 10;
+const EDAD_MINIMA: i16 = 10;
 const DATE_FORMAT: &str = "%Y-%m-%d";
 
 #[derive(Error, Debug)]
 pub enum FechaNacimientoError {
     #[error("Formato de fecha no válido")]
-    FormatoNoValido(#[from] ParseError),
+    FormatoNoValido(#[from] JiffError),
 
     #[error("La edad debe ser mayor a 10 años")]
     EdadMinima,
@@ -18,29 +19,44 @@ pub enum FechaNacimientoError {
 
 #[derive(Debug)]
 pub struct FechaNacimiento {
-    value: NaiveDate,
+    value: Date,
 }
 
 impl Display for FechaNacimiento {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.value.format(DATE_FORMAT))
+        write!(
+            f,
+            "{:04}-{:02}-{:02}",
+            self.value.year(),
+            self.value.month(),
+            self.value.day()
+        )
     }
+}
+
+fn anios_cumplidos(nacimiento: Date, hoy: Date) -> Option<i16> {
+    if hoy < nacimiento {
+        return None;
+    }
+    let mut anios = hoy.year() - nacimiento.year();
+    if (hoy.month(), hoy.day()) < (nacimiento.month(), nacimiento.day()) {
+        anios -= 1;
+    }
+    Some(anios)
 }
 
 impl FechaNacimiento {
     /// Fecha de nacimiento de alguien que ya cumplió más de [`EDAD_MINIMA`] años hoy (hora de
     /// Lima).
     pub fn new(fecha: &str) -> Result<Self, FechaNacimientoError> {
-        Self::new_al(fecha, ahora_lima().date_naive())
+        Self::new_al(fecha, ahora_lima().fecha_civil())
     }
 
     /// Como [`FechaNacimiento::new`], con la fecha de referencia explícita (los tests no
     /// dependen del reloj).
-    pub fn new_al(fecha: &str, hoy: NaiveDate) -> Result<Self, FechaNacimientoError> {
-        let value = NaiveDate::parse_from_str(fecha, DATE_FORMAT)?;
-        let edad_suficiente = hoy
-            .years_since(value)
-            .is_some_and(|edad| edad > EDAD_MINIMA);
+    pub fn new_al(fecha: &str, hoy: Date) -> Result<Self, FechaNacimientoError> {
+        let value = Date::strptime(DATE_FORMAT, fecha)?;
+        let edad_suficiente = anios_cumplidos(value, hoy).is_some_and(|edad| edad > EDAD_MINIMA);
         if !edad_suficiente {
             return Err(FechaNacimientoError::EdadMinima);
         }
@@ -52,8 +68,8 @@ impl FechaNacimiento {
 mod tests {
     use super::*;
 
-    fn hoy() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 2, 15).unwrap()
+    fn hoy() -> Date {
+        Date::constant(2026, 2, 15)
     }
 
     #[test]

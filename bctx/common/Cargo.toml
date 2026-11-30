@@ -10,7 +10,6 @@ workspace = true
 
 [dependencies]
 uuid.workspace = true
-chrono.workspace = true
+jiff.workspace = true
 regex.workspace = true
 thiserror.workspace = true
-chrono-tz.workspace = true

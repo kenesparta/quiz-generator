@@ -1,12 +1,11 @@
 use crate::mongo::postulante::write::PostulanteMongo;
 use crate::mongo::repositorio::MongoRepository;
-use chrono::NaiveDateTime;
 use futures::TryStreamExt;
 use mongodb::bson::{Bson, Document, doc};
 use quizz_common::domain::value_objects::fecha_nacimiento::FechaNacimiento;
 use quizz_common::domain::value_objects::fecha_registro::FechaRegistro;
 use quizz_common::domain::value_objects::zona_horaria::{
-    formatear_rfc3339, hora_de_lima, utc_a_lima,
+    FechaHora, formatear_rfc3339, hora_de_lima_str, milis_utc_a_lima,
 };
 use quizz_core::postulante::domain::entity::postulante::Postulante;
 use quizz_core::postulante::domain::error::postulante::{PostulanteError, RepositorioError};
@@ -48,18 +47,14 @@ fn lectura_fallida() -> PostulanteError {
 /// HH:MM:SS" en hora de Lima o fecha nativa de BSON. Las tres se devuelven en RFC 3339.
 fn leer_fecha(fecha: &Bson) -> Result<String, PostulanteError> {
     match fecha {
-        Bson::String(texto) if chrono::DateTime::parse_from_rfc3339(texto).is_ok() => {
-            Ok(texto.clone())
-        }
-        Bson::String(texto) => match NaiveDateTime::parse_from_str(texto, "%Y-%m-%d %H:%M:%S") {
-            Ok(local) => hora_de_lima(local)
-                .map(|fecha| formatear_rfc3339(&fecha))
-                .ok_or_else(lectura_fallida),
+        Bson::String(texto) if FechaHora::parse_rfc3339(texto).is_ok() => Ok(texto.clone()),
+        Bson::String(texto) => match hora_de_lima_str(texto) {
+            Some(lima) => Ok(formatear_rfc3339(&lima)),
             // Una fecha de nacimiento "AAAA-MM-DD" se valida después, en su value object.
-            Err(_) => Ok(texto.clone()),
+            None => Ok(texto.clone()),
         },
-        Bson::DateTime(fecha) => chrono::DateTime::from_timestamp_millis(fecha.timestamp_millis())
-            .map(|utc| formatear_rfc3339(&utc_a_lima(utc)))
+        Bson::DateTime(fecha) => milis_utc_a_lima(fecha.timestamp_millis())
+            .map(|lima| formatear_rfc3339(&lima))
             .ok_or_else(lectura_fallida),
         _ => Err(lectura_fallida()),
     }

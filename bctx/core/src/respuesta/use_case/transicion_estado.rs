@@ -6,15 +6,15 @@ use crate::respuesta::domain::entity::respuesta::Estado;
 use crate::respuesta::domain::error::respuesta::RespuestaError;
 use crate::respuesta::domain::value_object::id::RespuestaID;
 use crate::respuesta::provider::repositorio::RepositorioEstadoRespuesta;
-use chrono::{DateTime, FixedOffset};
+use quizz_common::domain::value_objects::zona_horaria::FechaHora;
 use std::sync::{Arc, Mutex};
 
 pub const HOJA: &str = "0b9f1a52-3d4e-4f60-8a7b-9c0d1e2f3a4b";
 pub const DUENO: &str = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
 pub const OTRO: &str = "d4e92ac2-882a-4e46-ae56-b2361ac5327e";
 
-pub fn ahora() -> DateTime<FixedOffset> {
-    DateTime::parse_from_rfc3339("2026-10-08T10:00:00-05:00").unwrap()
+pub fn ahora() -> FechaHora {
+    FechaHora::parse_rfc3339("2026-10-08T10:00:00-05:00").unwrap()
 }
 
 /// Una hoja de `DUENO` en memoria, con compare-and-set real. Los clones comparten la hoja,
@@ -23,7 +23,7 @@ pub fn ahora() -> DateTime<FixedOffset> {
 #[derive(Clone)]
 pub struct HojaEnMemoria {
     pub estado: Arc<Mutex<Estado>>,
-    pub fecha: Arc<Mutex<Option<DateTime<FixedOffset>>>>,
+    pub fecha: Arc<Mutex<Option<FechaHora>>>,
     pub perder_carrera: Option<Estado>,
 }
 
@@ -40,7 +40,7 @@ impl HojaEnMemoria {
         *self.estado.lock().unwrap()
     }
 
-    pub fn fecha(&self) -> Option<DateTime<FixedOffset>> {
+    pub fn fecha(&self) -> Option<FechaHora> {
         *self.fecha.lock().unwrap()
     }
 }
@@ -61,7 +61,7 @@ impl RepositorioEstadoRespuesta for HojaEnMemoria {
         postulante_id: &PostulanteID,
         desde: Estado,
         hacia: Estado,
-        fecha: DateTime<FixedOffset>,
+        fecha: FechaHora,
     ) -> Result<bool, RespuestaError> {
         if let Some(otro) = self.perder_carrera {
             *self.estado.lock().unwrap() = otro;

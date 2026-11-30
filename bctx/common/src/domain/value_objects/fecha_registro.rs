@@ -1,5 +1,4 @@
-use crate::domain::value_objects::zona_horaria::{ahora_lima, formatear_rfc3339};
-use chrono::{DateTime, FixedOffset, Utc};
+use crate::domain::value_objects::zona_horaria::{FechaHora, ahora_lima, formatear_rfc3339};
 use std::fmt::{Display, Formatter};
 use thiserror::Error;
 
@@ -14,7 +13,7 @@ pub enum FechaRegistroError {
 
 #[derive(Debug)]
 pub struct FechaRegistro {
-    value: DateTime<FixedOffset>,
+    value: FechaHora,
 }
 
 impl Display for FechaRegistro {
@@ -25,16 +24,14 @@ impl Display for FechaRegistro {
 
 impl FechaRegistro {
     pub fn new(fecha: &str) -> Result<Self, FechaRegistroError> {
-        let value = DateTime::parse_from_rfc3339(fecha)
+        let value = FechaHora::parse_rfc3339(fecha)
             .map_err(|e| FechaRegistroError::FormatoNoValido(e.to_string()))?;
 
-        let fecha_registro = FechaRegistro { value };
-
-        if fecha_registro.es_fecha_futura() {
+        if value.es_futura() {
             return Err(FechaRegistroError::FechaFutura);
         }
 
-        Ok(fecha_registro)
+        Ok(FechaRegistro { value })
     }
 
     pub fn ahora() -> Self {
@@ -43,12 +40,8 @@ impl FechaRegistro {
         }
     }
 
-    pub fn datetime_fixed(&self) -> &DateTime<FixedOffset> {
+    pub fn datetime_fixed(&self) -> &FechaHora {
         &self.value
-    }
-
-    fn es_fecha_futura(&self) -> bool {
-        self.value > Utc::now()
     }
 }
 

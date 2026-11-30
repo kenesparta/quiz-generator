@@ -3,10 +3,9 @@ use crate::mongo::postulante::write::PostulanteMongo;
 use crate::mongo::repositorio::{MongoRepository, es_clave_duplicada};
 use crate::mongo::respuesta::RespuestaMongo;
 use crate::mongo::respuesta::documento::{EvaluacionMongoDTO, RespuestaMongoDTO};
-use chrono::{DateTime, FixedOffset};
 use mongodb::bson;
 use mongodb::bson::{Bson, Document, doc};
-use quizz_common::domain::value_objects::zona_horaria::formatear_rfc3339;
+use quizz_common::domain::value_objects::zona_horaria::{FechaHora, formatear_rfc3339};
 use quizz_core::evaluacion::domain::value_object::evaluacion_estado::EvaluacionEstado;
 use quizz_core::evaluacion::value_object::id::EvaluacionID;
 use quizz_core::postulante::domain::value_object::id::PostulanteID;
@@ -267,7 +266,7 @@ impl RepositorioEstadoRespuesta for RespuestaMongo {
         postulante_id: &PostulanteID,
         desde: Estado,
         hacia: Estado,
-        fecha: DateTime<FixedOffset>,
+        fecha: FechaHora,
     ) -> Result<bool, RespuestaError> {
         let campo_fecha = match hacia {
             Estado::EnProceso => "fecha_tiempo_inicio",

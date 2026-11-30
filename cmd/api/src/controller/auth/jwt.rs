@@ -67,7 +67,7 @@ impl JwtProviderGenerateConRol for JWTProvider {
         rol: String,
     ) -> Result<JwtObject, LoginUniversalError> {
         // `iat` y `exp` son segundos desde la época Unix: no tienen zona horaria.
-        let ahora = chrono::Utc::now().timestamp();
+        let ahora = quizz_common::domain::value_objects::zona_horaria::ahora_unix_segundos();
         let sesion_id = uuid::Uuid::new_v4().to_string();
         let claims = Claims {
             sub: sujeto_id.clone(),
@@ -146,7 +146,7 @@ mod tests {
         let token = encode(
             &Header::new(Algorithm::HS256),
             &SinSub {
-                exp: chrono::Utc::now().timestamp() + 60,
+                exp: quizz_common::domain::value_objects::zona_horaria::ahora_unix_segundos() + 60,
                 rol: "admin".to_string(),
             },
             &EncodingKey::from_secret(secreto.as_bytes()),

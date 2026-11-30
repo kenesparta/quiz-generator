@@ -80,7 +80,7 @@ pub(crate) fn token_de_sesion(
     vence_en: i64,
     jti: &str,
 ) -> String {
-    let ahora = chrono::Utc::now().timestamp();
+    let ahora = quizz_common::domain::value_objects::zona_horaria::ahora_unix_segundos();
     let claims = Claims {
         sub: ID.to_string(),
         exp: ahora + vence_en,

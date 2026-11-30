@@ -6,7 +6,7 @@ use crate::respuesta::domain::entity::respuesta::{Estado, Respuesta, RespuestaEv
 use crate::respuesta::domain::entity::revision::{Firma, RevisionRealizada};
 use crate::respuesta::domain::error::respuesta::RespuestaError;
 use crate::respuesta::domain::value_object::id::RespuestaID;
-use chrono::{DateTime, FixedOffset};
+use quizz_common::domain::value_objects::zona_horaria::FechaHora;
 
 pub trait RepositorioRespuestaEscritura: Send + Sync {
     /// Crea la hoja `id` con una copia de la evaluación publicada para el postulante.
@@ -56,7 +56,7 @@ pub trait RepositorioEstadoRespuesta: Send + Sync {
         postulante_id: &PostulanteID,
         desde: Estado,
         hacia: Estado,
-        fecha: DateTime<FixedOffset>,
+        fecha: FechaHora,
     ) -> impl Future<Output = Result<bool, RespuestaError>> + Send;
 }
 

@@ -3,13 +3,13 @@ use crate::respuesta::domain::entity::respuesta::Estado;
 use crate::respuesta::domain::error::respuesta::RespuestaError;
 use crate::respuesta::domain::value_object::id::RespuestaID;
 use crate::respuesta::provider::repositorio::RepositorioEstadoRespuesta;
-use chrono::{DateTime, FixedOffset};
+use quizz_common::domain::value_objects::zona_horaria::FechaHora;
 
 pub struct InputData {
     pub id: String,
     /// Dueño de la hoja, tomado del token.
     pub postulante_id: String,
-    pub ahora: DateTime<FixedOffset>,
+    pub ahora: FechaHora,
 }
 
 /// Finaliza el examen: `EnProceso` -> `Finalizado` y registra la hora de fin.

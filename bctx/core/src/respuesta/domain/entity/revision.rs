@@ -1,6 +1,6 @@
 use crate::psicologo::domain::value_object::id::PsicologoID;
 use crate::respuesta::domain::value_object::id::RespuestaID;
-use chrono::{DateTime, FixedOffset};
+use quizz_common::domain::value_objects::zona_horaria::FechaHora;
 
 pub struct ExamenRevision {
     pub examen_id: String,
@@ -45,7 +45,7 @@ pub struct RevisionRealizada {
     pub resultado: String,
     pub revisado_por: PsicologoID,
     pub firma: Firma,
-    pub fecha: DateTime<FixedOffset>,
+    pub fecha: FechaHora,
 }
 
 #[cfg(test)]

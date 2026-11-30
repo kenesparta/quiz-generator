@@ -6,7 +6,7 @@ use crate::respuesta::domain::entity::respuesta::Estado;
 use crate::respuesta::domain::error::respuesta::RespuestaError;
 use crate::respuesta::domain::value_object::id::RespuestaID;
 use crate::respuesta::provider::repositorio::RepositorioRespuestaLectura;
-use chrono::{DateTime, FixedOffset};
+use quizz_common::domain::value_objects::zona_horaria::FechaHora;
 use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
@@ -15,7 +15,7 @@ pub struct InputData {
     /// `Some(dueño)` en la lectura de un postulante: solo obtiene su propia hoja. `None` en la
     /// lectura del personal, que puede ver cualquiera.
     pub postulante_id: Option<String>,
-    pub ahora: DateTime<FixedOffset>,
+    pub ahora: FechaHora,
 }
 
 pub struct OutputData {

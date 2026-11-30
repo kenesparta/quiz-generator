@@ -11,8 +11,9 @@ pub trait RepositorioPsicologoEscritura: Send + Sync {
 
     /// Actualiza los datos de un psicólogo activo. Si `psicologo.password` es `Some`, reemplaza
     /// también su hash; si es `None`, conserva el guardado. Falla con `RegistroNoEncontrado` si
-    /// no existe (o está marcado para eliminarse) y con `RegistroDuplicado` si otro psicólogo ya
-    /// usa ese `documento`.
+    /// no existe (o está marcado para eliminarse), con `RegistroDuplicado` si otro psicólogo ya
+    /// usa ese `documento` y con `ColegiaturaDuplicada` si otro psicólogo ya usa esa
+    /// `colegiatura`.
     fn actualizar_psicologo(
         &self,
         psicologo: Psicologo,

@@ -93,7 +93,7 @@ cargo test test_name -- --nocapture
 - `mongo.rs` / `cache.rs` - MongoDB and Redis connections (one shared Redis `ConnectionManager`)
 - `mongo/<module>/` - the MongoDB adapters implementing the domain ports: one struct per collection (`ExamenMongo`, `PostulanteMongo`, `RespuestaMongo`...) implements every port backed by that collection, with the documents it reads and writes; `mongo/repositorio.rs` gives each adapter its collection, plus `es_clave_duplicada` (E11000)
 - `cache/sesiones.rs` - the Redis adapter of the `Sesiones` port
-- `indices.rs` - MongoDB indexes created at startup (unique: one assignment per candidate and evaluation, one account per `documento`)
+- `cmd/api/src/indices.rs` - MongoDB indexes created at startup (unique: one assignment per candidate and evaluation, one account per `documento`, one psychologist per `colegiatura`; mirrored as shareable `mongosh` scripts in `scripts/mongo/`)
 - `controller/` - HTTP handlers organized by domain (examen, evaluacion, postulante, psicologo, admin, respuesta, revision, auth)
 - `controller/error.rs` - `ApiError`: the single error → HTTP status mapping. Handlers return `Result<HttpResponse, ApiError>` and use `?`; add new domain error variants there (the `match` is exhaustive on purpose)
 - `controller/cifrado.rs` - the only bcrypt adapter (runs on `spawn_blocking`)
@@ -167,8 +167,8 @@ The system uses **Casbin** (`casbin` crate v2) for Role-Based Access Control (RB
   - `DELETE /postulantes/{id}` - Not implemented yet (`501`): what happens to the candidate's respuestas is undecided
 - `/psicologos` - Admin only
   - `GET /psicologos` - List psychologists (without password hashes)
-  - `POST /psicologos/{id}` - Create a psychologist
-  - `PUT /psicologos/{id}` - Update a psychologist (`404` if not found, `409` if `documento` collides); `password` is optional and, when provided, updates the hash and closes their active session in Redis
+  - `POST /psicologos/{id}` - Create a psychologist (`409` if `id`, `documento` or `colegiatura` collides)
+  - `PUT /psicologos/{id}` - Update a psychologist (`404` if not found, `409` if `documento` or `colegiatura` collides); `password` is optional and, when provided, updates the hash and closes their active session in Redis
   - `DELETE /psicologos/{id}` - Delete a psychologist for good and close their session in Redis (their token gets `401` at once); `204`, or `404` if it does not exist. Revisiones they graded keep their signature (`firma`, stored when grading). Three steps (`EliminarPsicologo`): mark (`eliminado: true`, login ignores it) → close the session → delete; if Redis fails it answers `503` and leaves the psychologist marked, and repeating the request completes it. Login looks the account up again after opening the session, so a login racing the deletion gets no token
 - `/respuestas` - Manage exam lifecycle, submit answers
   - `GET /respuestas` - Unfinished respuestas of a candidate (a postulante gets their own; staff pass `postulante_id`)

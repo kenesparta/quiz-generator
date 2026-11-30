@@ -15,6 +15,22 @@ pub fn es_clave_duplicada(error: &mongodb::error::Error) -> bool {
     )
 }
 
+/// `true` si el error E11000 corresponde al índice único sobre `campo` (p. ej. `colegiatura_1`).
+///
+/// Solo inspecciona el nombre del índice o la clave en memoria; nunca registra ni expone el
+/// mensaje bruto de MongoDB (que contiene el valor en `dup key`, potencialmente dato personal).
+pub fn es_clave_duplicada_en(error: &mongodb::error::Error, campo: &str) -> bool {
+    let ErrorKind::Write(WriteFailure::WriteError(e)) = error.kind.as_ref() else {
+        return false;
+    };
+    if e.code != 11000 {
+        return false;
+    }
+    let indice = format!("index: {campo}_1");
+    let clave = format!("{{ {campo}:");
+    e.message.contains(&indice) || e.message.contains(&clave)
+}
+
 /// Acceso a la colección de un adaptador dentro de la base de datos configurada
 /// (`database.database_name`).
 pub trait MongoRepository {

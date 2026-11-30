@@ -1173,25 +1173,93 @@ async fn flujo_completo_y_controles_de_acceso() {
     assert_eq!(estado, StatusCode::CREATED, "{cuerpo}");
     let token_carlos = e.token("55667788", "clave-de-carlos").await;
 
-    // Editar un psicólogo con el DNI de otro responde 409.
+    // Unicidad en DB para psicólogos (#29): ni el DNI (`documento`) ni la `colegiatura` pueden
+    // repetirse al crear o editar, incluso si llegan peticiones simultáneas.
     let ana = "c3d4e5f6-a7b8-9012-cdef-123456789012";
-    let (estado, _) = e
+    let rival = "d4e5f6a7-b8c9-0123-defa-234567890123";
+    let (estado, cuerpo) = e
         .pedir(
             Method::POST,
             &format!("/psicologos/{ana}"),
             Some(&admin),
             Some(json!({
                 "nombre": "Ana", "primer_apellido": "Soto", "segundo_apellido": "Vega",
-                "documento": "66778899", "especialidad": "Clinica", "colegiatura": "CPsP-789",
+                "documento": "55667788", "especialidad": "Clinica", "colegiatura": "CPsP-789",
                 "password": "clave-de-ana",
             })),
         )
         .await;
-    assert_eq!(estado, StatusCode::CREATED);
-    let (estado, _) = e
+    assert_eq!(estado, StatusCode::CONFLICT, "{cuerpo}");
+    assert!(
+        cuerpo["error"]
+            .as_str()
+            .unwrap()
+            .contains("Ya existe un registro con ese id o documento"),
+        "{cuerpo}"
+    );
+
+    let (estado, cuerpo) = e
+        .pedir(
+            Method::POST,
+            &format!("/psicologos/{ana}"),
+            Some(&admin),
+            Some(json!({
+                "nombre": "Ana", "primer_apellido": "Soto", "segundo_apellido": "Vega",
+                "documento": "66778899", "especialidad": "Clinica", "colegiatura": "CPsP-456",
+                "password": "clave-de-ana",
+            })),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::CONFLICT, "{cuerpo}");
+    assert!(
+        cuerpo["error"]
+            .as_str()
+            .unwrap()
+            .contains("Ya existe un psicologo con esa colegiatura"),
+        "{cuerpo}"
+    );
+
+    // Dos altas simultáneas con distinto DNI pero la misma colegiatura: solo una entra.
+    let cuerpo_ana = json!({
+        "nombre": "Ana", "primer_apellido": "Soto", "segundo_apellido": "Vega",
+        "documento": "66778899", "especialidad": "Clinica", "colegiatura": "CPsP-789",
+        "password": "clave-de-ana",
+    });
+    let cuerpo_rival = json!({
+        "nombre": "Luis", "primer_apellido": "Rival", "segundo_apellido": "Paz",
+        "documento": "67889900", "especialidad": "Clinica", "colegiatura": "CPsP-789",
+        "password": "clave-de-rival",
+    });
+    let ruta_ana = format!("/psicologos/{ana}");
+    let ruta_rival = format!("/psicologos/{rival}");
+    let (res_ana, res_rival) = tokio::join!(
+        e.pedir(Method::POST, &ruta_ana, Some(&admin), Some(cuerpo_ana)),
+        e.pedir(Method::POST, &ruta_rival, Some(&admin), Some(cuerpo_rival)),
+    );
+    let (ganador, perdedor) = if res_ana.0 == StatusCode::CREATED {
+        (ana, res_rival)
+    } else {
+        assert_eq!(
+            res_rival.0,
+            StatusCode::CREATED,
+            "{res_ana:?} {res_rival:?}"
+        );
+        (rival, res_ana)
+    };
+    assert_eq!(perdedor.0, StatusCode::CONFLICT, "{perdedor:?}");
+    assert!(
+        perdedor.1["error"]
+            .as_str()
+            .unwrap()
+            .contains("Ya existe un psicologo con esa colegiatura"),
+        "{perdedor:?}"
+    );
+
+    // Editar un psicólogo con el DNI o la colegiatura de otro responde 409.
+    let (estado, cuerpo) = e
         .pedir(
             Method::PUT,
-            &format!("/psicologos/{ana}"),
+            &format!("/psicologos/{ganador}"),
             Some(&admin),
             Some(json!({
                 "nombre": "Ana", "primer_apellido": "Soto", "segundo_apellido": "Vega",
@@ -1199,11 +1267,39 @@ async fn flujo_completo_y_controles_de_acceso() {
             })),
         )
         .await;
-    assert_eq!(estado, StatusCode::CONFLICT);
+    assert_eq!(estado, StatusCode::CONFLICT, "{cuerpo}");
+    assert!(
+        cuerpo["error"]
+            .as_str()
+            .unwrap()
+            .contains("Ya existe un registro con ese id o documento"),
+        "{cuerpo}"
+    );
+
+    let (estado, cuerpo) = e
+        .pedir(
+            Method::PUT,
+            &format!("/psicologos/{ganador}"),
+            Some(&admin),
+            Some(json!({
+                "nombre": "Ana", "primer_apellido": "Soto", "segundo_apellido": "Vega",
+                "documento": "66778899", "especialidad": "Clinica", "colegiatura": "CPsP-456",
+            })),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::CONFLICT, "{cuerpo}");
+    assert!(
+        cuerpo["error"]
+            .as_str()
+            .unwrap()
+            .contains("Ya existe un psicologo con esa colegiatura"),
+        "{cuerpo}"
+    );
+
     let (estado, _) = e
         .pedir(
             Method::DELETE,
-            &format!("/psicologos/{ana}"),
+            &format!("/psicologos/{ganador}"),
             Some(&admin),
             None,
         )

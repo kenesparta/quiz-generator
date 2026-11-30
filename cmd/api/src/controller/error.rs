@@ -245,7 +245,9 @@ impl From<PsicologoError> for ApiError {
         match e {
             PsicologoIdError(_) | NombreNoValido(_) | DocumentoNoValido(_) | EspecialidadVacia
             | ColegiaturaVacia | PasswordNoValido(_) => Self::solicitud_invalida(e),
-            PsicologoRepositorioError(RepoPsicologo::RegistroDuplicado) => Self::conflicto(e),
+            PsicologoRepositorioError(
+                RepoPsicologo::RegistroDuplicado | RepoPsicologo::ColegiaturaDuplicada,
+            ) => Self::conflicto(e),
             PsicologoRepositorioError(RepoPsicologo::RegistroNoEncontrado) => {
                 Self::no_encontrado("Psicologo no encontrado")
             }
@@ -363,6 +365,13 @@ mod tests {
         assert_eq!(
             ApiError::from(PsicologoError::SesionNoCerrada).status_code(),
             StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(
+            ApiError::from(PsicologoError::PsicologoRepositorioError(
+                RepoPsicologo::ColegiaturaDuplicada
+            ))
+            .status_code(),
+            StatusCode::CONFLICT
         );
         assert_eq!(
             ApiError::from(PostulanteError::PostulanteDocumentoError(

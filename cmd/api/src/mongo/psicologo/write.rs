@@ -1,5 +1,7 @@
 use crate::mongo::psicologo::constantes::PSICOLOGO_COLLECTION_NAME;
-use crate::mongo::repositorio::{CAMPO_ELIMINADO, MongoRepository, es_clave_duplicada};
+use crate::mongo::repositorio::{
+    CAMPO_ELIMINADO, MongoRepository, es_clave_duplicada, es_clave_duplicada_en,
+};
 use actix_web::web;
 use mongodb::bson::doc;
 use quizz_core::psicologo::domain::entity::psicologo::Psicologo;
@@ -7,6 +9,14 @@ use quizz_core::psicologo::domain::error::psicologo::{PsicologoError, Repositori
 use quizz_core::psicologo::domain::value_object::id::PsicologoID;
 use quizz_core::psicologo::provider::repositorio::RepositorioPsicologoEscritura;
 use tracing::error;
+
+fn error_duplicado_psicologo(error: &mongodb::error::Error) -> PsicologoError {
+    if es_clave_duplicada_en(error, "colegiatura") {
+        PsicologoError::PsicologoRepositorioError(RepositorioError::ColegiaturaDuplicada)
+    } else {
+        PsicologoError::PsicologoRepositorioError(RepositorioError::RegistroDuplicado)
+    }
+}
 
 pub struct PsicologoMongo {
     client: web::Data<mongodb::Database>,
@@ -49,9 +59,7 @@ impl RepositorioPsicologoEscritura for PsicologoMongo {
 
         match self.get_collection().insert_one(documento).await {
             Ok(_) => Ok(()),
-            Err(e) if es_clave_duplicada(&e) => Err(PsicologoError::PsicologoRepositorioError(
-                RepositorioError::RegistroDuplicado,
-            )),
+            Err(e) if es_clave_duplicada(&e) => Err(error_duplicado_psicologo(&e)),
             Err(e) => {
                 error!(
                     "Database error while registering psicologo: id={}, error={}",
@@ -88,9 +96,7 @@ impl RepositorioPsicologoEscritura for PsicologoMongo {
         {
             Ok(resultado) => resultado,
             Err(e) if es_clave_duplicada(&e) => {
-                return Err(PsicologoError::PsicologoRepositorioError(
-                    RepositorioError::RegistroDuplicado,
-                ));
+                return Err(error_duplicado_psicologo(&e));
             }
             Err(e) => {
                 error!(

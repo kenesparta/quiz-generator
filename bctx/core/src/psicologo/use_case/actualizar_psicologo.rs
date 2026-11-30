@@ -274,10 +274,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn si_no_existe_o_el_dni_esta_duplicado_no_cierra_ninguna_sesion() {
+    async fn si_no_existe_o_hay_conflicto_unico_no_cierra_ninguna_sesion() {
         for error_repo in [
             RepositorioError::RegistroNoEncontrado,
             RepositorioError::RegistroDuplicado,
+            RepositorioError::ColegiaturaDuplicada,
         ] {
             let repositorio = RepositorioFalso {
                 actualizados: Arc::default(),

@@ -13,6 +13,7 @@ configuration.yaml
 .env
 # No hacen falta para compilar el binario
 docs/
+scripts/
 *.md
 cmd/api/http/
 Dockerfile

@@ -12,6 +12,9 @@ services:
       MONGO_INITDB_DATABASE: quizz
     volumes:
       - mongodb_data:/data/db
+      # Solo se ejecuta la primera vez que se crea `mongodb_data` vacío. Para volúmenes ya
+      # existentes, `quizz-api` aplica los índices al arrancar (o manual con `make mongo-indices`).
+      - ./scripts/mongo/01_indices.js:/docker-entrypoint-initdb.d/01_indices.js:ro
     networks:
       - backend
 

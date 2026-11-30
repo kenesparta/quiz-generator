@@ -55,4 +55,7 @@ pub enum RepositorioError {
 
     #[error("Ya existe un registro con ese id o documento")]
     RegistroDuplicado,
+
+    #[error("Ya existe un psicologo con esa colegiatura")]
+    ColegiaturaDuplicada,
 }

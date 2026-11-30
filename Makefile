@@ -1,4 +1,4 @@
-.PHONY: fmt lint test check cobertura audit deny hooks dev run run-log postman
+.PHONY: fmt lint test check cobertura audit deny hooks dev mongo-audit mongo-indices run run-log postman
 
 PYTHON ?= python3
 
@@ -37,6 +37,14 @@ hooks:
 # MongoDB y Redis de desarrollo
 dev:
 	docker compose -f docker-compose.dev.yml up -d --build
+
+# Audita duplicados en el MongoDB local antes de aplicar índices únicos (solo lectura)
+mongo-audit:
+	docker exec -i quizz-mongodb mongosh -u quizz -p quizz --authenticationDatabase admin quizz --quiet --file /dev/stdin < scripts/mongo/auditar_duplicados.js
+
+# Crea o actualiza todos los índices en el MongoDB local (idempotente)
+mongo-indices:
+	docker exec -i quizz-mongodb mongosh -u quizz -p quizz --authenticationDatabase admin quizz --quiet --file /dev/stdin < scripts/mongo/01_indices.js
 
 run:
 	RUST_LOG=info cargo run -p quizz-api --bin quizz

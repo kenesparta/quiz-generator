@@ -137,7 +137,7 @@ Example requests are provided as HTTP files for the JetBrains HTTP Client under 
 - `respuesta.http`
 - `auth/`, `revision/`
 
-Run `auth/login.http` first and paste the `token` of each response into the `@token_postulante`, `@token_psicologo` or `@token_admin` variable at the top of the file you are going to use (add the line if the file does not declare it). Tokens are not stored automatically. Never commit them: leave the variables empty.
+Run `auth/login.http` first and paste the `token` of each response into the `@token_postulante`, `@token_psicologo` or `@token_admin` variable at the top of the file you are going to use. Tokens are not stored automatically. Never commit them: leave the variables empty.
 
 The same requests are available as a Postman collection in `cmd/api/http/postman/quiz-generator.postman_collection.json` (one folder per file; there the logins do store the tokens, as collection variables). It is generated from the HTTP files: after changing one, run `make postman` (Python 3; on Windows `make postman PYTHON=python`) and commit both.
 

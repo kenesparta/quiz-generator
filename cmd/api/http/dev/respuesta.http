@@ -4,6 +4,7 @@
 @postulante01 = e17439e0-79e1-47e3-b5f9-5b54367fa290
 @postulante02 = d4e92ac2-882a-4e46-ae56-b2361ac5327e
 @token_psicologo =
+@token_postulante =
 
 ### Asignar una evaluacion al postulante01
 POST {{baseUrl}}/evaluaciones/{{evaluacionId}}/respuestas

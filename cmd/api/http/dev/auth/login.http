@@ -1,13 +1,6 @@
 ### Variables
 @baseUrl = http://localhost:8008
-
-# Ejecuta estos logins primero. El cliente HTTP de JetBrains guarda cada token como variable
-# global (token_postulante, token_psicologo, token_admin) y los demás archivos la usan en
-# `Authorization: Bearer {{token_...}}`.
-# REST Client de VS Code no sirve: no ejecuta los `> {% ... %}`, los envía como parte del
-# cuerpo y la API responde 400 ("trailing characters"). Fuera de JetBrains usa la colección
-# de Postman (postman/quiz-generator.postman_collection.json), que genera `make postman`.
-# No versiones tokens: caducan y son firmas reales del secreto de quien los generó.
+@token_postulante =
 
 ### Login como postulante
 POST {{baseUrl}}/login
@@ -18,7 +11,6 @@ Content-Type: application/json
   "password": "5678"
 }
 
-> {% client.global.set("token_postulante", response.body.token); %}
 
 ### Login como psicologo
 POST {{baseUrl}}/login
@@ -29,7 +21,6 @@ Content-Type: application/json
   "password": "mi_password_seguro"
 }
 
-> {% client.global.set("token_psicologo", response.body.token); %}
 
 ### Login como admin
 POST {{baseUrl}}/login
@@ -40,7 +31,6 @@ Content-Type: application/json
   "password": "admin_password_seguro"
 }
 
-> {% client.global.set("token_admin", response.body.token); %}
 
 ### Cerrar la sesion del postulante (el token deja de valer)
 POST {{baseUrl}}/logout

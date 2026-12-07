@@ -1,6 +1,7 @@
 ### Variables
 @baseUrl = http://localhost:8008
 @examId = 19573e4f-321d-41ad-a8a9-3807c6fd3d65
+@token_psicologo =
 
 ### Crear Examen
 POST {{baseUrl}}/examenes/{{examId}}

@@ -171,23 +171,23 @@ The system uses **Casbin** (`casbin` crate v2) for Role-Based Access Control (RB
   - `PUT /psicologos/{id}` - Update a psychologist (`404` if not found, `409` if `documento` or `colegiatura` collides); `password` is optional and, when provided, updates the hash and closes their active session in Redis
   - `DELETE /psicologos/{id}` - Delete a psychologist for good and close their session in Redis (their token gets `401` at once); `204`, or `404` if it does not exist. Revisiones they graded keep their signature (`firma`, stored when grading). Three steps (`EliminarPsicologo`): mark (`eliminado: true`, login ignores it) → close the session → delete; if Redis fails it answers `503` and leaves the psychologist marked, and repeating the request completes it. Login looks the account up again after opening the session, so a login racing the deletion gets no token
 - `/respuestas` - Manage exam lifecycle, submit answers
-  - `GET /respuestas` - Unfinished respuestas of a candidate (a postulante gets their own; staff pass `postulante_id`)
+  - `GET /respuestas` - Pending respuestas (`creado`, `en_proceso`) of a candidate (a postulante gets their own; staff pass `postulante_id`); overdue `en_proceso` sheets (≥ 4 hours from `fecha_tiempo_inicio`) transition to `tiempo_excedido` (`fecha_tiempo_fin = fecha_tiempo_inicio + 4 h`) and are excluded
   - `GET /respuestas/asignaciones` - List assignments (staff only)
   - `GET /respuestas/{id}` - A respuesta: a postulante only their own and **without points**, and without questions before `empezar`; staff any, complete
   - `PATCH /respuestas/{id}/estado` - Owner only. Body `{"accion":"empezar"}` or `{"accion":"finalizar"}`; compare-and-set, idempotent
     - `empezar`: `creado` → `en_proceso` (sets fecha_tiempo_inicio)
-    - `finalizar`: `en_proceso` → `finalizado` (sets fecha_tiempo_fin)
-  - `POST /respuestas/{id}/examenes/{examen_id}/preguntas/{pregunta_id}/contestaciones` - Owner only, while `en_proceso`; one answer per question
-- `/revisiones` - Grade and review completed evaluations
-  - `GET /revisiones` - List revisiones
-  - `GET /revisiones/{respuesta_id}` - A graded respuesta, with the signature of the psychologist who graded it (stored in the respuesta; respuestas graded before signatures were stored fall back to the psicólogo's current record)
-  - `POST /revisiones/{respuesta_id}` - Grade a `finalizado` respuesta (also accepts `PATCH`); stores `revisado_por`, `fecha_revision` and the psicólogo's signature (`firma`: name and colegiatura at that moment), returned as `psicologo` in this response and in `GET /revisiones/{id}`. Only a psicólogo grades: an admin gets `403` (RBAC policy) and the `revisar` link is only advertised to psicólogos; a psicólogo no longer registered or being deleted gets `401`
+    - `finalizar`: `en_proceso` → `finalizado` (sets fecha_tiempo_fin; if ≥ 4 hours elapsed, transitions to `tiempo_excedido` with `fecha_tiempo_fin = fecha_tiempo_inicio + 4 h` and returns `409`)
+  - `POST /respuestas/{id}/examenes/{examen_id}/preguntas/{pregunta_id}/contestaciones` - Owner only, while `en_proceso` and within the 4-hour limit; one answer per question (`409` if time expired)
+- `/revisiones` - Grade and review completed evaluations (`finalizado` or `tiempo_excedido`)
+  - `GET /revisiones` - List revisiones (`finalizado` and `tiempo_excedido`)
+  - `GET /revisiones/{respuesta_id}` - A closed respuesta (`finalizado` or `tiempo_excedido`), with the signature of the psychologist who graded it (stored in the respuesta; respuestas graded before signatures were stored fall back to the psicólogo's current record)
+  - `POST /revisiones/{respuesta_id}` - Grade a `finalizado` or `tiempo_excedido` respuesta (also accepts `PATCH`); stores `revisado_por`, `fecha_revision` and the psicólogo's signature (`firma`: name and colegiatura at that moment), returned as `psicologo` in this response and in `GET /revisiones/{id}`. Only a psicólogo grades: an admin gets `403` (RBAC policy) and the `revisar` link is only advertised to psicólogos; a psicólogo no longer registered or being deleted gets `401`
 - `POST /login` - Universal login (searches admin → psicologo → postulante by documento, returns JWT with role). Same `401` and same timing for unknown documento and wrong password; attempts limited per IP and failures per documento (`429`)
 - `POST /logout` - Cierra la sesión. Recibe `Authorization: Bearer <token>` y cierra su sesión en Redis (clave `sesion:{sub}`, valor `jti`): desde ese momento el token responde 401. Devuelve 204 incluso si el token está expirado o la sesión ya estaba cerrada, para que el cliente pueda limpiar su sesión local.
 
 Example HTTP requests are in `cmd/api/http/dev/*.http` files; run `auth/login.http` first and paste each token by hand into the `@token_<rol>` variable at the top of the file that uses it (nothing stores them automatically). Never commit tokens: leave those variables empty. `cmd/api/http/postman/quiz-generator.postman_collection.json` is generated from them by `make postman` (`postman/http_a_postman.py`): regenerate it whenever a `.http` file changes, never edit it by hand. In the collection every `POST /login` does store its token (`token_<rol>`, a script the generator adds), and `@token_*` values are always exported empty.
 
-Error bodies are always `{"error": "..."}` (also for malformed JSON, query or path). Estado values are snake_case everywhere: `creado`, `en_proceso`, `finalizado`.
+Error bodies are always `{"error": "..."}` (also for malformed JSON, query or path). Estado values are snake_case everywhere: `creado`, `en_proceso`, `finalizado`, `tiempo_excedido`.
 
 List endpoints return HATEOAS-style responses (see `cmd/api/src/controller/hateoas.rs`) embedding `_links` for navigation.
 
@@ -201,14 +201,15 @@ List endpoints return HATEOAS-style responses (see `cmd/api/src/controller/hateo
 
 **Postulante (Candidate):** The person taking an evaluation.
 
-**Respuesta (Answer):** Tracks a candidate's assigned evaluation, their submitted answers, and completion status. Contains the full evaluation snapshot at assignment time. Follows a state machine with three estados (states):
+**Respuesta (Answer):** Tracks a candidate's assigned evaluation, their submitted answers, and completion status. Contains the full evaluation snapshot at assignment time. Follows a state machine with four estados (states):
 - **Creado** (`creado`) - Initial state when evaluation is assigned to candidate
-- **EnProceso** (`en_proceso`) - Exam in progress (after empezar, fecha_tiempo_inicio is set); only now can the owner answer
-- **Finalizado** (`finalizado`) - Exam completed (after finalizar, fecha_tiempo_fin is set); answers are frozen
+- **EnProceso** (`en_proceso`) - Exam in progress (after empezar, fecha_tiempo_inicio is set); only now (and within 4 hours of `fecha_tiempo_inicio`) can the owner answer
+- **Finalizado** (`finalizado`) - Exam completed in time (after finalizar, fecha_tiempo_fin is set); answers are frozen
+- **TiempoExcedido** (`tiempo_excedido`) - 4-hour evaluation window expired (`fecha_tiempo_fin` is set to `fecha_tiempo_inicio + 4 hours`, enforced both on read/write and by a 60-second background sweep); answers are frozen
 
 Every write on a respuesta filters by the owner (`postulante_id` from the token) and, for transitions and answers, by the expected estado in the same MongoDB update (compare-and-set). Points per exam (`puntos_obtenidos`) are computed on read from the questions' points, not stored.
 
-**Revision:** The grading/review process for completed evaluations. Only respuestas with estado `finalizado` can be graded (enforced in the update filter).
+**Revision:** The grading/review process for closed evaluations. Only respuestas with estado `finalizado` or `tiempo_excedido` can be graded (enforced in the update filter).
 
 ## Docker
 

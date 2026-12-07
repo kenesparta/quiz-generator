@@ -16,7 +16,12 @@ impl RepositorioObtenerRevisionPorId for RespuestaMongo {
     ) -> Result<Respuesta, RespuestaError> {
         let filter = doc! {
             "_id": respuesta_id.to_string(),
-            "estado": Estado::Finalizado.to_string(),
+            "estado": {
+                "$in": [
+                    Estado::Finalizado.to_string(),
+                    Estado::TiempoExcedido.to_string(),
+                ]
+            },
         };
 
         let doc = self.get_collection().find_one(filter).await.map_err(|e| {

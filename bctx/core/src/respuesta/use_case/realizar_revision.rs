@@ -2,7 +2,10 @@ use crate::psicologo::domain::value_object::id::PsicologoID;
 use crate::respuesta::domain::entity::revision::{ExamenRevision, Firma, RevisionRealizada};
 use crate::respuesta::domain::error::respuesta::RespuestaError;
 use crate::respuesta::domain::value_object::id::RespuestaID;
-use crate::respuesta::provider::repositorio::{RepositorioFirma, RepositorioRealizarRevision};
+use crate::respuesta::provider::repositorio::{
+    FiltroEnProceso, RepositorioFirma, RepositorioRealizarRevision, RepositorioVencimientoRespuesta,
+};
+use crate::respuesta::use_case::vencer_evaluaciones::vencer_hojas_en_proceso;
 use quizz_common::domain::value_objects::zona_horaria::FechaHora;
 
 pub struct InputData {
@@ -26,7 +29,8 @@ pub struct OutputData {
     pub firma: Firma,
 }
 
-/// Califica una hoja finalizada. Solo se califica lo que el postulante ya no puede cambiar.
+/// Califica una hoja cerrada (`Finalizado` o `TiempoExcedido`). Solo se califica lo que el
+/// postulante ya no puede cambiar.
 ///
 /// La revisión lleva la firma del psicólogo que califica (su nombre y su colegiatura en ese
 /// momento) y se guarda con ella.
@@ -40,7 +44,9 @@ pub struct RealizarRevision<R, F> {
     firmas: F,
 }
 
-impl<R: RepositorioRealizarRevision, F: RepositorioFirma> RealizarRevision<R, F> {
+impl<R: RepositorioRealizarRevision + RepositorioVencimientoRespuesta, F: RepositorioFirma>
+    RealizarRevision<R, F>
+{
     pub fn new(repo: R, firmas: F) -> Self {
         Self { repo, firmas }
     }
@@ -52,6 +58,13 @@ impl<R: RepositorioRealizarRevision, F: RepositorioFirma> RealizarRevision<R, F>
             .obtener_firma(in_.psicologo_id)
             .await?
             .ok_or(RespuestaError::FirmanteNoEncontrado)?;
+
+        vencer_hojas_en_proceso(
+            &self.repo,
+            FiltroEnProceso::PorHoja(&respuesta_id),
+            in_.ahora,
+        )
+        .await?;
 
         let revision = RevisionRealizada {
             respuesta_id,
@@ -79,6 +92,7 @@ impl<R: RepositorioRealizarRevision, F: RepositorioFirma> RealizarRevision<R, F>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::respuesta::provider::repositorio::HojaEnProceso;
     use std::sync::{Arc, Mutex};
 
     const HOJA: &str = "0b9f1a52-3d4e-4f60-8a7b-9c0d1e2f3a4b";
@@ -110,6 +124,23 @@ mod tests {
         ) -> Result<(), RespuestaError> {
             *self.guardada.lock().unwrap() = Some((revision.revisado_por, revision.firma.clone()));
             Ok(())
+        }
+    }
+
+    impl RepositorioVencimientoRespuesta for Falso {
+        async fn listar_en_proceso(
+            &self,
+            _: FiltroEnProceso<'_>,
+        ) -> Result<Vec<HojaEnProceso>, RespuestaError> {
+            Ok(Vec::new())
+        }
+
+        async fn vencer_en_proceso(
+            &self,
+            _: &RespuestaID,
+            _: FechaHora,
+        ) -> Result<bool, RespuestaError> {
+            Ok(false)
         }
     }
 

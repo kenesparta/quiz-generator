@@ -3,16 +3,29 @@ use crate::respuesta::domain::entity::evaluacion::Evaluacion;
 use crate::respuesta::domain::entity::revision::Firma;
 use crate::respuesta::domain::error::respuesta::{EstadoErr, RevisionErr};
 use crate::respuesta::domain::value_object::id::RespuestaID;
-use quizz_common::domain::value_objects::zona_horaria::FechaHora;
+use quizz_common::domain::value_objects::zona_horaria::{FechaHora, formatear_rfc3339};
 use std::fmt;
 use std::str::FromStr;
+
+/// Duración máxima permitida desde que el postulante inicia la evaluación (4 horas).
+pub const DURACION_MAXIMA_EVALUACION_SEGUNDOS: i64 = 4 * 60 * 60;
+
+/// Si han transcurrido al menos [`DURACION_MAXIMA_EVALUACION_SEGUNDOS`] desde
+/// `fecha_tiempo_inicio` en `ahora`, devuelve el instante exacto en que se agotó el plazo
+/// (`inicio + 4 h`). Devuelve `None` si aún está dentro del plazo o si `fecha_tiempo_inicio` no
+/// es un RFC 3339 válido.
+pub fn vencimiento_si_expiro(fecha_tiempo_inicio: &str, ahora: FechaHora) -> Option<FechaHora> {
+    let inicio = FechaHora::parse_rfc3339(fecha_tiempo_inicio).ok()?;
+    let limite = inicio.sumar_segundos(DURACION_MAXIMA_EVALUACION_SEGUNDOS)?;
+    (ahora >= limite).then_some(limite)
+}
 
 pub struct Respuesta {
     pub id: RespuestaID,
     pub estado: Estado,
     /// RFC 3339; vacío mientras no empezó.
     pub fecha_tiempo_inicio: String,
-    /// RFC 3339; vacío mientras no finalizó.
+    /// RFC 3339; vacío mientras no finalizó ni venció.
     pub fecha_tiempo_fin: String,
     pub evaluacion: Evaluacion,
     pub postulante: PostulanteID,
@@ -37,6 +50,19 @@ impl Respuesta {
         };
         Some(fin.segundos_desde(inicio))
     }
+
+    /// Si la hoja sigue en `EnProceso` y ya agotó sus 4 horas respecto a `ahora`, pasa a
+    /// `TiempoExcedido` fijando `fecha_tiempo_fin` al instante exacto de vencimiento
+    /// (`inicio + 4 h`) y lo devuelve para persistirlo.
+    pub fn aplicar_vencimiento(&mut self, ahora: FechaHora) -> Option<FechaHora> {
+        if self.estado != Estado::EnProceso {
+            return None;
+        }
+        let fin = vencimiento_si_expiro(&self.fecha_tiempo_inicio, ahora)?;
+        self.estado = Estado::TiempoExcedido;
+        self.fecha_tiempo_fin = formatear_rfc3339(&fin);
+        Some(fin)
+    }
 }
 
 /// La contestación de una pregunta por el dueño de la hoja de respuestas.
@@ -50,12 +76,29 @@ pub struct RespuestaEvaluacion {
     pub puntos: u32,
 }
 
-/// Ciclo de vida de una hoja de respuestas: `Creado` -> `EnProceso` -> `Finalizado`.
+/// Ciclo de vida de una hoja de respuestas:
+/// `Creado` -> `EnProceso` -> `Finalizado` | `TiempoExcedido`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Estado {
     Creado,
     EnProceso,
     Finalizado,
+    TiempoExcedido,
+}
+
+impl Estado {
+    pub const TODOS: [Self; 4] = [
+        Self::Creado,
+        Self::EnProceso,
+        Self::Finalizado,
+        Self::TiempoExcedido,
+    ];
+
+    /// `true` cuando la evaluación ya se cerró (`Finalizado` o `TiempoExcedido`): el postulante
+    /// ya no puede contestar y el psicólogo puede calificarla.
+    pub const fn ha_terminado(self) -> bool {
+        matches!(self, Self::Finalizado | Self::TiempoExcedido)
+    }
 }
 
 impl fmt::Display for Estado {
@@ -64,6 +107,7 @@ impl fmt::Display for Estado {
             Self::Creado => write!(f, "creado"),
             Self::EnProceso => write!(f, "en_proceso"),
             Self::Finalizado => write!(f, "finalizado"),
+            Self::TiempoExcedido => write!(f, "tiempo_excedido"),
         }
     }
 }
@@ -76,6 +120,7 @@ impl FromStr for Estado {
             "creado" => Ok(Estado::Creado),
             "en_proceso" => Ok(Estado::EnProceso),
             "finalizado" => Ok(Estado::Finalizado),
+            "tiempo_excedido" => Ok(Estado::TiempoExcedido),
             _ => Err(EstadoErr::NoValido),
         }
     }
@@ -173,5 +218,68 @@ mod tests {
         let mixta = hoja("2026-10-05T15:00:00+00:00", "2026-10-05T10:30:00-05:00");
         let ahora = fecha("2026-10-06T00:00:00-05:00");
         assert_eq!(mixta.segundos_transcurridos(ahora), Some(1800));
+    }
+
+    #[test]
+    fn estado_tiempo_excedido_ida_y_vuelta_y_es_cerrado() {
+        assert_eq!(Estado::TiempoExcedido.to_string(), "tiempo_excedido");
+        assert_eq!(
+            "tiempo_excedido".parse::<Estado>().unwrap(),
+            Estado::TiempoExcedido
+        );
+        assert!(Estado::TiempoExcedido.ha_terminado());
+        assert!(Estado::Finalizado.ha_terminado());
+        assert!(!Estado::Creado.ha_terminado());
+        assert!(!Estado::EnProceso.ha_terminado());
+    }
+
+    #[test]
+    fn no_vence_un_segundo_antes_de_las_cuatro_horas() {
+        let mut en_proceso = hoja("2026-10-05T10:00:00-05:00", "");
+        let un_segundo_antes = fecha("2026-10-05T13:59:59-05:00");
+
+        assert_eq!(en_proceso.aplicar_vencimiento(un_segundo_antes), None);
+        assert_eq!(en_proceso.estado, Estado::EnProceso);
+        assert_eq!(en_proceso.fecha_tiempo_fin, "");
+    }
+
+    #[test]
+    fn vence_exactamente_a_las_cuatro_horas_y_fija_inicio_mas_cuatro_horas() {
+        let mut a_tiempo_exacto = hoja("2026-10-05T10:00:00-05:00", "");
+        let cuatro_horas = fecha("2026-10-05T14:00:00-05:00");
+        let vencimiento = a_tiempo_exacto.aplicar_vencimiento(cuatro_horas);
+
+        assert_eq!(vencimiento, Some(cuatro_horas));
+        assert_eq!(a_tiempo_exacto.estado, Estado::TiempoExcedido);
+        assert_eq!(
+            a_tiempo_exacto.fecha_tiempo_fin,
+            "2026-10-05T14:00:00.000000-05:00"
+        );
+
+        let mut dias_despues = hoja("2026-10-05T10:00:00-05:00", "");
+        let lectura_tardia = fecha("2026-10-07T09:00:00-05:00");
+        assert_eq!(
+            dias_despues.aplicar_vencimiento(lectura_tardia),
+            Some(cuatro_horas)
+        );
+        assert_eq!(
+            dias_despues.segundos_transcurridos(lectura_tardia),
+            Some(DURACION_MAXIMA_EVALUACION_SEGUNDOS)
+        );
+    }
+
+    #[test]
+    fn hojas_creadas_finalizadas_o_ya_vencidas_no_cambian_al_evaluar_vencimiento() {
+        let mucho_despues = fecha("2026-10-06T10:00:00-05:00");
+        for estado in [Estado::Creado, Estado::Finalizado, Estado::TiempoExcedido] {
+            let mut h = hoja(
+                "2026-10-05T10:00:00-05:00",
+                "2026-10-05T11:00:00.000000-05:00",
+            );
+            h.estado = estado;
+            assert_eq!(h.aplicar_vencimiento(mucho_despues), None);
+            assert_eq!(h.estado, estado);
+            assert_eq!(h.fecha_tiempo_fin, "2026-10-05T11:00:00.000000-05:00");
+        }
     }
 }

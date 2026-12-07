@@ -1,11 +1,16 @@
 use crate::evaluacion::value_object::id::EvaluacionID;
 use crate::postulante::domain::value_object::id::PostulanteID;
 use crate::respuesta::domain::error::respuesta::RespuestaError;
-use crate::respuesta::provider::repositorio::RepositorioListarAsignaciones;
+use crate::respuesta::provider::repositorio::{
+    FiltroEnProceso, RepositorioListarAsignaciones, RepositorioVencimientoRespuesta,
+};
+use crate::respuesta::use_case::vencer_evaluaciones::vencer_hojas_en_proceso;
+use quizz_common::domain::value_objects::zona_horaria::FechaHora;
 
 pub struct InputData {
     pub postulante_id: Option<String>,
     pub evaluacion_id: Option<String>,
+    pub ahora: FechaHora,
 }
 
 pub struct OutputData {
@@ -27,13 +32,14 @@ pub struct ListarAsignaciones<R> {
     repo: R,
 }
 
-impl<R: RepositorioListarAsignaciones> ListarAsignaciones<R> {
+impl<R: RepositorioListarAsignaciones + RepositorioVencimientoRespuesta> ListarAsignaciones<R> {
     pub fn new(repo: R) -> Self {
         Self { repo }
     }
 
     /// Los filtros se validan como ids: uno mal formado es un error, no un listado vacío, y
-    /// uno en mayúsculas encuentra los registros guardados en minúsculas.
+    /// uno en mayúsculas encuentra los registros guardados en minúsculas. Antes de listar, cierra
+    /// las hojas en proceso cuyo plazo de 4 horas ya venció.
     pub async fn ejecutar(&self, input: InputData) -> Result<Vec<OutputData>, RespuestaError> {
         let postulante_id = input
             .postulante_id
@@ -45,6 +51,11 @@ impl<R: RepositorioListarAsignaciones> ListarAsignaciones<R> {
             .as_deref()
             .map(EvaluacionID::new)
             .transpose()?;
+        let filtro = match postulante_id.as_ref() {
+            Some(id) => FiltroEnProceso::PorPostulante(id),
+            None => FiltroEnProceso::Todas,
+        };
+        vencer_hojas_en_proceso(&self.repo, filtro, input.ahora).await?;
         self.repo.listar(postulante_id, evaluacion_id).await
     }
 }

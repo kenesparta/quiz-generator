@@ -42,6 +42,9 @@ pub enum RespuestaError {
     #[error("La evaluacion ya fue finalizada")]
     EvaluacionFinalizada,
 
+    #[error("El tiempo de la evaluacion ha sido excedido")]
+    TiempoExcedido,
+
     #[error("La evaluacion todavia no fue finalizada")]
     EvaluacionNoFinalizada,
 

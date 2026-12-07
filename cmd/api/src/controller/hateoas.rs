@@ -179,7 +179,7 @@ mod tests {
         for rol in [Rol::Psicologo, Rol::Admin] {
             todos.push(enlaces::revision(ID, ID, rol));
         }
-        for estado in [Estado::Creado, Estado::EnProceso, Estado::Finalizado] {
+        for estado in Estado::TODOS {
             for rol in [Rol::Postulante, Rol::Psicologo, Rol::Admin] {
                 todos.push(build_respuesta_links(ID, estado, rol));
                 todos.push(build_pregunta_links(ID, ID, ID, estado, rol));
@@ -212,11 +212,13 @@ mod tests {
     fn solo_al_psicologo_se_le_anuncia_calificar() {
         for rol in [Rol::Psicologo, Rol::Admin] {
             let en_listado = enlaces::revision(ID, ID, rol);
-            let en_hoja = build_respuesta_links(ID, Estado::Finalizado, rol);
             let esperado = rol == Rol::Psicologo;
             assert_eq!(en_listado.contains_key("revisar"), esperado, "{rol}");
-            assert_eq!(en_hoja.contains_key("revisar"), esperado, "{rol}");
-            assert!(en_hoja.contains_key("revision"), "{rol}");
+            for estado in [Estado::Finalizado, Estado::TiempoExcedido] {
+                let en_hoja = build_respuesta_links(ID, estado, rol);
+                assert_eq!(en_hoja.contains_key("revisar"), esperado, "{rol} {estado}");
+                assert!(en_hoja.contains_key("revision"), "{rol} {estado}");
+            }
         }
     }
 

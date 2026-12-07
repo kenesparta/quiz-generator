@@ -1,8 +1,8 @@
 use crate::postulante::domain::value_object::id::PostulanteID;
-use crate::respuesta::domain::entity::respuesta::Estado;
+use crate::respuesta::domain::entity::respuesta::{Estado, vencimiento_si_expiro};
 use crate::respuesta::domain::error::respuesta::RespuestaError;
 use crate::respuesta::domain::value_object::id::RespuestaID;
-use crate::respuesta::provider::repositorio::RepositorioEstadoRespuesta;
+use crate::respuesta::provider::repositorio::{EstadoHoja, RepositorioEstadoRespuesta};
 use quizz_common::domain::value_objects::zona_horaria::FechaHora;
 
 pub struct InputData {
@@ -14,10 +14,9 @@ pub struct InputData {
 
 /// Finaliza el examen: `EnProceso` -> `Finalizado` y registra la hora de fin.
 ///
-/// Es idempotente (finalizar dos veces no hace nada) y atómico: una vez finalizado no se
-/// aceptan más respuestas, así que los puntos que se leen después no cambian. Falla con
-/// `RespuestaNoEncontrada` si la hoja no es del postulante y con `EvaluacionNoEstaEnProceso`
-/// si todavía no empezó.
+/// Si han pasado 4 horas o más desde el inicio, no permite cerrarlo como `Finalizado`: pasa la
+/// hoja a `TiempoExcedido` con `fecha_tiempo_fin = inicio + 4 h` y responde `TiempoExcedido`.
+/// Es idempotente cuando ya estaba en `Finalizado`.
 pub struct FinalizarEvaluacion<R> {
     repositorio: R,
 }
@@ -31,7 +30,32 @@ impl<R: RepositorioEstadoRespuesta> FinalizarEvaluacion<R> {
         let id = RespuestaID::new(&in_.id)?;
         let postulante_id = PostulanteID::new(&in_.postulante_id)?;
 
-        let finalizado = self
+        let Some(actual) = self.repositorio.obtener_estado(&id, &postulante_id).await? else {
+            return Err(RespuestaError::RespuestaNoEncontrada);
+        };
+
+        match actual.estado {
+            Estado::Finalizado => return Ok(()),
+            Estado::TiempoExcedido => return Err(RespuestaError::TiempoExcedido),
+            Estado::Creado => return Err(RespuestaError::EvaluacionNoEstaEnProceso),
+            Estado::EnProceso => {}
+        }
+
+        if let Some(fin) = vencimiento_si_expiro(&actual.fecha_tiempo_inicio, in_.ahora) {
+            if self
+                .repositorio
+                .transicionar(
+                    &id,
+                    &postulante_id,
+                    Estado::EnProceso,
+                    Estado::TiempoExcedido,
+                    fin,
+                )
+                .await?
+            {
+                return Err(RespuestaError::TiempoExcedido);
+            }
+        } else if self
             .repositorio
             .transicionar(
                 &id,
@@ -40,16 +64,29 @@ impl<R: RepositorioEstadoRespuesta> FinalizarEvaluacion<R> {
                 Estado::Finalizado,
                 in_.ahora,
             )
-            .await?;
-        if finalizado {
+            .await?
+        {
             return Ok(());
         }
 
         match self.repositorio.obtener_estado(&id, &postulante_id).await? {
             None => Err(RespuestaError::RespuestaNoEncontrada),
-            Some(Estado::Finalizado) => Ok(()),
-            Some(Estado::Creado) => Err(RespuestaError::EvaluacionNoEstaEnProceso),
-            Some(Estado::EnProceso) => Err(RespuestaError::TransicionNoAplicada),
+            Some(EstadoHoja {
+                estado: Estado::Finalizado,
+                ..
+            }) => Ok(()),
+            Some(EstadoHoja {
+                estado: Estado::TiempoExcedido,
+                ..
+            }) => Err(RespuestaError::TiempoExcedido),
+            Some(EstadoHoja {
+                estado: Estado::Creado,
+                ..
+            }) => Err(RespuestaError::EvaluacionNoEstaEnProceso),
+            Some(EstadoHoja {
+                estado: Estado::EnProceso,
+                ..
+            }) => Err(RespuestaError::TransicionNoAplicada),
         }
     }
 }
@@ -104,5 +141,23 @@ mod tests {
             Err(RespuestaError::RespuestaNoEncontrada)
         ));
         assert_eq!(hoja.estado(), Estado::EnProceso);
+    }
+
+    #[tokio::test]
+    async fn finalizar_pasadas_las_cuatro_horas_marca_tiempo_excedido_con_hora_limite() {
+        let hoja = HojaEnMemoria::en_proceso_desde("2026-10-08T05:30:00-05:00");
+        let resultado = finalizar(&hoja, DUENO).await;
+        assert!(matches!(resultado, Err(RespuestaError::TiempoExcedido)));
+        assert_eq!(hoja.estado(), Estado::TiempoExcedido);
+        let limite = FechaHora::parse_rfc3339("2026-10-08T09:30:00-05:00").unwrap();
+        assert_eq!(hoja.fecha(), Some(limite));
+    }
+
+    #[tokio::test]
+    async fn finalizar_una_hoja_ya_en_tiempo_excedido_falla_con_tiempo_excedido() {
+        let hoja = HojaEnMemoria::en(Estado::TiempoExcedido);
+        let resultado = finalizar(&hoja, DUENO).await;
+        assert!(matches!(resultado, Err(RespuestaError::TiempoExcedido)));
+        assert_eq!(hoja.fecha(), None);
     }
 }

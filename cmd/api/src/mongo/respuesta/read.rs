@@ -48,11 +48,12 @@ impl RepositorioRespuestaLectura for RespuestaMongo {
     }
 }
 
-/// Una hoja finalizada en el listado de revisiones.
+/// Una hoja cerrada (`Finalizado` o `TiempoExcedido`) en el listado de revisiones.
 #[derive(Deserialize)]
 struct FilaRevision {
     #[serde(rename = "_id")]
     id: String,
+    estado: String,
     postulante_id: String,
     #[serde(default)]
     revision: String,
@@ -70,18 +71,20 @@ struct EvaluacionDeLaFila {
 impl RepositorioRespuestaRevision for RespuestaMongo {
     async fn obtener_respuesta_revision(
         &self,
-        estado: Estado,
+        estados: &[Estado],
     ) -> Result<Vec<quizz_core::respuesta::use_case::respuesta_revision::OutputData>, RespuestaError>
     {
         let error_lectura = |e: mongodb::error::Error| {
             error!("mongo, listar revisiones: {e}");
             RespuestaError::RepositorioError
         };
+        let valores: Vec<String> = estados.iter().map(ToString::to_string).collect();
         let filas: Vec<FilaRevision> = self
             .get_collection()
             .clone_with_type::<FilaRevision>()
-            .find(doc! { "estado": estado.to_string() })
+            .find(doc! { "estado": { "$in": valores } })
             .projection(doc! {
+                "estado": 1,
                 "postulante_id": 1,
                 "revision": 1,
                 "fecha_tiempo_fin": 1,
@@ -95,19 +98,26 @@ impl RepositorioRespuestaRevision for RespuestaMongo {
             .await
             .map_err(error_lectura)?;
 
-        Ok(filas
+        filas
             .into_iter()
-            .map(
-                |fila| quizz_core::respuesta::use_case::respuesta_revision::OutputData {
-                    revision_id: fila.id,
-                    nombre_evaluacion: fila.evaluacion.nombre,
-                    descripcion_evaluacion: fila.evaluacion.descripcion,
-                    estado_revision: fila.revision,
-                    postulante_id: fila.postulante_id,
-                    fecha_tiempo_fin: fila.fecha_tiempo_fin,
-                },
-            )
-            .collect())
+            .map(|fila| {
+                let estado = Estado::from_str(&fila.estado).map_err(|_| {
+                    error!("hoja {}: estado no valido", fila.id);
+                    RespuestaError::RepositorioError
+                })?;
+                Ok(
+                    quizz_core::respuesta::use_case::respuesta_revision::OutputData {
+                        revision_id: fila.id,
+                        nombre_evaluacion: fila.evaluacion.nombre,
+                        descripcion_evaluacion: fila.evaluacion.descripcion,
+                        estado,
+                        estado_revision: fila.revision,
+                        postulante_id: fila.postulante_id,
+                        fecha_tiempo_fin: fila.fecha_tiempo_fin,
+                    },
+                )
+            })
+            .collect()
     }
 }
 
@@ -135,7 +145,10 @@ impl RepositorioListaRespuestaPostulante for RespuestaMongo {
         let filter = doc! {
             "postulante_id": postulante_id.to_string(),
             "estado": {
-                "$ne": Estado::Finalizado.to_string()
+                "$in": [
+                    Estado::Creado.to_string(),
+                    Estado::EnProceso.to_string(),
+                ]
             }
         };
 

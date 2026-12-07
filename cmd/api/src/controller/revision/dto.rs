@@ -25,6 +25,7 @@ pub struct RevisionListItemDTO {
     pub respuesta_id: String,
     pub nombre_evaluacion: String,
     pub descripcion_evaluacion: String,
+    pub estado: String,
     pub estado_revision: String,
     pub postulante_id: String,
     pub fecha_tiempo_fin: String,
@@ -46,6 +47,7 @@ pub struct RevisionCreatedDTO {
 pub struct RevisionDetalleDTO {
     pub id: String,
     pub postulante_id: String,
+    pub estado: String,
     pub resultado: String,
     pub revision: String,
     pub fecha_tiempo_inicio: String,

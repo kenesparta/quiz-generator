@@ -6,6 +6,7 @@ use quizz_core::respuesta::domain::entity::respuesta::{Estado, Revision};
 use quizz_core::respuesta::domain::entity::revision::RevisionRealizada;
 use quizz_core::respuesta::domain::error::respuesta::RespuestaError;
 use quizz_core::respuesta::provider::repositorio::RepositorioRealizarRevision;
+use std::str::FromStr;
 use tracing::error;
 
 fn error_bd(contexto: &'static str) -> impl FnOnce(mongodb::error::Error) -> RespuestaError {
@@ -25,11 +26,17 @@ impl RepositorioRealizarRevision for RespuestaMongo {
             .collect();
 
         // Todas las condiciones van en el filtro y todo se escribe en una sola operación: la
-        // hoja finalizada (ya no cambia) y todos los exámenes revisados presentes en ella.
+        // hoja cerrada (Finalizado o TiempoExcedido, ya no cambia) y todos los exámenes
+        // revisados presentes en ella.
         let mut filtro = doc! {
             "_id": &respuesta_id,
             "evaluacion._id": &revision.evaluacion_id,
-            "estado": Estado::Finalizado.to_string(),
+            "estado": {
+                "$in": [
+                    Estado::Finalizado.to_string(),
+                    Estado::TiempoExcedido.to_string(),
+                ]
+            },
         };
         if !examen_ids.is_empty() {
             filtro.insert("evaluacion.examenes._id", doc! { "$all": &examen_ids });
@@ -73,7 +80,12 @@ impl RepositorioRealizarRevision for RespuestaMongo {
             .await
             .map_err(error_bd("leer la hoja a revisar"))?
             .ok_or(RespuestaError::RespuestaNoEncontrada)?;
-        if hoja.get_str("estado").ok() != Some(&Estado::Finalizado.to_string()) {
+        let cerrada = hoja
+            .get_str("estado")
+            .ok()
+            .and_then(|s| Estado::from_str(s).ok())
+            .is_some_and(Estado::ha_terminado);
+        if !cerrada {
             return Err(RespuestaError::EvaluacionNoFinalizada);
         }
         Err(RespuestaError::ExamenNotFound)

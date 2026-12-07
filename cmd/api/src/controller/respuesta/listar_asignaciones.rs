@@ -5,6 +5,7 @@ use crate::controller::respuesta::dto::{AsignacionListItemDTO, AsignacionesQuery
 use crate::mongo::respuesta::RespuestaMongo;
 use actix_web::{HttpMessage, HttpRequest, HttpResponse, web};
 use quizz_auth::autorizacion::domain::value_object::rol::Rol;
+use quizz_common::domain::value_objects::zona_horaria::ahora_lima;
 use quizz_core::respuesta::use_case::listar_asignaciones::{InputData, ListarAsignaciones};
 
 pub struct ListarAsignacionesController;
@@ -29,6 +30,7 @@ impl ListarAsignacionesController {
             .ejecutar(InputData {
                 postulante_id: query.postulante_id,
                 evaluacion_id: query.evaluacion_id,
+                ahora: ahora_lima(),
             })
             .await?;
 

@@ -7,6 +7,7 @@ use crate::controller::respuesta::dto::{
 use crate::mongo::respuesta::RespuestaMongo;
 use actix_web::{HttpMessage, HttpRequest, HttpResponse, web};
 use quizz_auth::autorizacion::domain::value_object::rol::Rol;
+use quizz_common::domain::value_objects::zona_horaria::ahora_lima;
 use quizz_core::respuesta::use_case::lista_respuesta_postulante::{
     InputData, ListaRespuestaPostulante,
 };
@@ -39,6 +40,7 @@ impl ListarRespuestasController {
         let respuestas = ListaRespuestaPostulante::new(RespuestaMongo::new(db))
             .ejecutar(InputData {
                 postulante_id: postulante_id.clone(),
+                ahora: ahora_lima(),
             })
             .await?;
 

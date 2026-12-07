@@ -234,7 +234,7 @@ pub fn build_respuesta_links(respuesta_id: &str, estado: Estado, rol: Rol) -> Li
                 Link::patch(format!("/respuestas/{respuesta_id}/estado")),
             );
         }
-        (Estado::Finalizado, Rol::Psicologo | Rol::Admin) => {
+        (Estado::Finalizado | Estado::TiempoExcedido, Rol::Psicologo | Rol::Admin) => {
             links.insert(
                 "revision".into(),
                 Link::get(format!("/revisiones/{respuesta_id}")),
@@ -365,5 +365,29 @@ mod tests {
         let a = vista.find("\"A\":").unwrap();
         let b = vista.find("\"B\":").unwrap();
         assert!(a < b, "{vista}");
+    }
+
+    #[test]
+    fn en_tiempo_excedido_el_postulante_no_ve_puntos_ni_acciones_y_el_personal_ve_revision() {
+        let postulante = RespuestaDetailDTO::para(Rol::Postulante, hoja(Estado::TiempoExcedido));
+        assert_eq!(postulante.estado, "tiempo_excedido");
+        assert_eq!(postulante.evaluacion.examenes[0].preguntas.len(), 1);
+        assert!(postulante.evaluacion.examenes[0].puntos_obtenidos.is_none());
+        assert!(postulante.resultado.is_none());
+        assert!(!postulante.links.contains_key("empezar"));
+        assert!(!postulante.links.contains_key("finalizar"));
+        assert!(
+            !postulante.evaluacion.examenes[0].preguntas[0]
+                .links
+                .contains_key("contestar")
+        );
+
+        let psicologo = RespuestaDetailDTO::para(Rol::Psicologo, hoja(Estado::TiempoExcedido));
+        assert!(psicologo.links.contains_key("revision"));
+        assert!(psicologo.links.contains_key("revisar"));
+
+        let admin = RespuestaDetailDTO::para(Rol::Admin, hoja(Estado::TiempoExcedido));
+        assert!(admin.links.contains_key("revision"));
+        assert!(!admin.links.contains_key("revisar"));
     }
 }

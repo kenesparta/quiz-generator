@@ -5,8 +5,8 @@ use crate::postulante::domain::value_object::id::PostulanteID;
 use crate::respuesta::domain::entity::respuesta::Estado;
 use crate::respuesta::domain::error::respuesta::RespuestaError;
 use crate::respuesta::domain::value_object::id::RespuestaID;
-use crate::respuesta::provider::repositorio::RepositorioEstadoRespuesta;
-use quizz_common::domain::value_objects::zona_horaria::FechaHora;
+use crate::respuesta::provider::repositorio::{EstadoHoja, RepositorioEstadoRespuesta};
+use quizz_common::domain::value_objects::zona_horaria::{FechaHora, formatear_rfc3339};
 use std::sync::{Arc, Mutex};
 
 pub const HOJA: &str = "0b9f1a52-3d4e-4f60-8a7b-9c0d1e2f3a4b";
@@ -23,14 +23,30 @@ pub fn ahora() -> FechaHora {
 #[derive(Clone)]
 pub struct HojaEnMemoria {
     pub estado: Arc<Mutex<Estado>>,
+    pub inicio: Arc<Mutex<String>>,
     pub fecha: Arc<Mutex<Option<FechaHora>>>,
     pub perder_carrera: Option<Estado>,
 }
 
 impl HojaEnMemoria {
     pub fn en(estado: Estado) -> Self {
+        let inicio = if estado == Estado::EnProceso {
+            "2026-10-08T09:00:00-05:00".to_string()
+        } else {
+            String::new()
+        };
         Self {
             estado: Arc::new(Mutex::new(estado)),
+            inicio: Arc::new(Mutex::new(inicio)),
+            fecha: Arc::new(Mutex::new(None)),
+            perder_carrera: None,
+        }
+    }
+
+    pub fn en_proceso_desde(inicio: &str) -> Self {
+        Self {
+            estado: Arc::new(Mutex::new(Estado::EnProceso)),
+            inicio: Arc::new(Mutex::new(inicio.to_string())),
             fecha: Arc::new(Mutex::new(None)),
             perder_carrera: None,
         }
@@ -50,9 +66,12 @@ impl RepositorioEstadoRespuesta for HojaEnMemoria {
         &self,
         id: &RespuestaID,
         postulante_id: &PostulanteID,
-    ) -> Result<Option<Estado>, RespuestaError> {
+    ) -> Result<Option<EstadoHoja>, RespuestaError> {
         let es_la_hoja = id.to_string() == HOJA && postulante_id.to_string() == DUENO;
-        Ok(es_la_hoja.then(|| *self.estado.lock().unwrap()))
+        Ok(es_la_hoja.then(|| EstadoHoja {
+            estado: *self.estado.lock().unwrap(),
+            fecha_tiempo_inicio: self.inicio.lock().unwrap().clone(),
+        }))
     }
 
     async fn transicionar(
@@ -71,6 +90,9 @@ impl RepositorioEstadoRespuesta for HojaEnMemoria {
             return Ok(false);
         }
         *estado = hacia;
+        if hacia == Estado::EnProceso {
+            *self.inicio.lock().unwrap() = formatear_rfc3339(&fecha);
+        }
         *self.fecha.lock().unwrap() = Some(fecha);
         Ok(true)
     }

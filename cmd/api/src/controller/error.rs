@@ -131,6 +131,7 @@ impl From<RespuestaError> for ApiError {
             | EvaluacionNoEstaEnProceso
             | EvaluacionYaIniciada
             | EvaluacionFinalizada
+            | TiempoExcedido
             | EvaluacionNoFinalizada
             | TransicionNoAplicada => Self::conflicto(e),
             // La cuenta del token ya no existe (o se está eliminando): su sesión deja de valer.
@@ -348,6 +349,10 @@ mod tests {
     fn errores_del_dominio_con_estado_correcto() {
         assert_eq!(
             ApiError::from(RespuestaError::EvaluacionAlreadyAssigned).status_code(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            ApiError::from(RespuestaError::TiempoExcedido).status_code(),
             StatusCode::CONFLICT
         );
         assert_eq!(

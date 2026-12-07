@@ -71,6 +71,19 @@ impl FechaHora {
         self.timestamp.duration_since(inicio.timestamp).as_secs()
     }
 
+    /// Instante resultante de sumar `segundos`, conservando el mismo desplazamiento horario.
+    /// `None` si sale del rango representable.
+    pub fn sumar_segundos(self, segundos: i64) -> Option<Self> {
+        let timestamp = self
+            .timestamp
+            .checked_add(jiff::SignedDuration::from_secs(segundos))
+            .ok()?;
+        Some(Self {
+            timestamp,
+            offset: self.offset,
+        })
+    }
+
     /// `true` si este instante es posterior al reloj actual en UTC.
     pub fn es_futura(self) -> bool {
         self.timestamp > Timestamp::now()
@@ -164,5 +177,14 @@ mod tests {
         let lima = hora_de_lima_str("2026-01-05 10:00:00").unwrap();
         assert_eq!(lima.offset_segundos(), LIMA_OFFSET_SECONDS);
         assert_eq!(formatear_rfc3339(&lima), "2026-01-05T10:00:00.000000-05:00");
+    }
+
+    #[test]
+    fn sumar_segundos_conserva_el_offset_y_cruza_medianoche() {
+        let inicio = FechaHora::parse_rfc3339("2026-10-05T22:30:00-05:00").unwrap();
+        let fin = inicio.sumar_segundos(4 * 3600).unwrap();
+        assert_eq!(fin.offset_segundos(), LIMA_OFFSET_SECONDS);
+        assert_eq!(fin.segundos_desde(inicio), 14_400);
+        assert_eq!(formatear_rfc3339(&fin), "2026-10-06T02:30:00.000000-05:00");
     }
 }

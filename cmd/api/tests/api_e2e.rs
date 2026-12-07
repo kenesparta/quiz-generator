@@ -14,10 +14,11 @@ use quizz_api::cache::crear_conexion_redis;
 use quizz_api::configuration::{CorsSettings, DatabaseSettings, JwtSettings, LoginSettings};
 use quizz_api::indices::crear_indices;
 use quizz_api::mongo::create_mongo_client;
-use quizz_api::startup::{OpcionesHttp, init_casbin_enforcer, run};
+use quizz_api::startup::{OpcionesHttp, iniciar_vigia_vencimiento, init_casbin_enforcer, run};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 use std::net::TcpListener;
+use std::time::Duration;
 use testcontainers::core::{IntoContainerPort, WaitFor};
 use testcontainers::runners::AsyncRunner;
 use testcontainers::{ContainerAsync, GenericImage, ImageExt};
@@ -1351,6 +1352,236 @@ async fn flujo_completo_y_controles_de_acceso() {
             .await
             .unwrap()
             .is_none()
+    );
+
+    // #32: cuando transcurren las 4 horas desde fecha_tiempo_inicio, la evaluación pasa a
+    // `tiempo_excedido` con `fecha_tiempo_fin = inicio + 4 h` (tanto al vuelo como por la tarea
+    // periódica en segundo plano), sale de `GET /respuestas` y entra a `/revisiones`.
+    let psico_rev = "e5f6a7b8-c9d0-4123-8efa-345678901234";
+    let (estado, cuerpo) = e
+        .pedir(
+            Method::POST,
+            &format!("/psicologos/{psico_rev}"),
+            Some(&admin),
+            Some(json!({
+                "nombre": "Laura", "primer_apellido": "Mendoza", "segundo_apellido": "Rios",
+                "documento": "56789012", "especialidad": "Clinica", "colegiatura": "CPsP-321",
+                "password": "clave-de-laura",
+            })),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::CREATED, "{cuerpo}");
+    let token_laura = e.token("56789012", "clave-de-laura").await;
+
+    let postulante_d = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+    let clave_d = e
+        .registrar_postulante(&admin, postulante_d, "74444444")
+        .await;
+    let token_d = e.token("74444444", &clave_d).await;
+    let hoja_d = asignar(&e, &admin, &evaluacion_id, postulante_d).await;
+
+    let (estado, _) = e
+        .pedir(
+            Method::PATCH,
+            &format!("/respuestas/{hoja_d}/estado"),
+            Some(&token_d),
+            Some(json!({ "accion": "empezar" })),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::OK);
+
+    // Contesta la primera pregunta estando dentro del plazo.
+    let (estado, vista_d) = e
+        .pedir(
+            Method::GET,
+            &format!("/respuestas/{hoja_d}"),
+            Some(&token_d),
+            None,
+        )
+        .await;
+    assert_eq!(estado, StatusCode::OK);
+    let pregunta_1 = vista_d["evaluacion"]["examenes"][0]["preguntas"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let pregunta_2 = vista_d["evaluacion"]["examenes"][0]["preguntas"][1]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (estado, _) = e
+        .pedir(
+            Method::POST,
+            &format!(
+                "/respuestas/{hoja_d}/examenes/{examen_id}/preguntas/{pregunta_1}/contestaciones"
+            ),
+            Some(&token_d),
+            Some(json!({ "respuestas": ["A"] })),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::OK);
+
+    // Simulamos que el inicio ocurrió hace más de 4 horas sin que aún haya corrido el barrido.
+    let respuestas_col = e.db.collection::<Document>("respuesta");
+    respuestas_col
+        .update_one(
+            doc! { "_id": &hoja_d },
+            doc! { "$set": { "fecha_tiempo_inicio": "2020-01-01T10:00:00.000000-05:00" } },
+        )
+        .await
+        .unwrap();
+
+    // Intentar contestar tras agotarse las 4 h responde 409, no guarda la respuesta y pasa a
+    // `tiempo_excedido` con `fecha_tiempo_fin = inicio + 4 h`.
+    let (estado, cuerpo) = e
+        .pedir(
+            Method::POST,
+            &format!(
+                "/respuestas/{hoja_d}/examenes/{examen_id}/preguntas/{pregunta_2}/contestaciones"
+            ),
+            Some(&token_d),
+            Some(json!({ "respuestas": ["A"] })),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::CONFLICT, "{cuerpo}");
+    assert!(
+        cuerpo["error"].as_str().unwrap().contains("excedido"),
+        "{cuerpo}"
+    );
+
+    // Si una hoja vencida aún seguía en `en_proceso` y el postulante intenta `finalizar`, también
+    // queda en `tiempo_excedido` (no en `finalizado`) con `inicio + 4 h`.
+    respuestas_col
+        .update_one(
+            doc! { "_id": &hoja_d },
+            doc! { "$set": { "estado": "en_proceso", "fecha_tiempo_fin": "" } },
+        )
+        .await
+        .unwrap();
+    let (estado, cuerpo) = e
+        .pedir(
+            Method::PATCH,
+            &format!("/respuestas/{hoja_d}/estado"),
+            Some(&token_d),
+            Some(json!({ "accion": "finalizar" })),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::CONFLICT, "{cuerpo}");
+
+    // Excluida del listado pendiente del postulante (`GET /respuestas`).
+    let (estado, pendientes_d) = e
+        .pedir(Method::GET, "/respuestas", Some(&token_d), None)
+        .await;
+    assert_eq!(estado, StatusCode::OK);
+    assert_eq!(pendientes_d["items"], json!([]), "{pendientes_d}");
+
+    // En `GET /respuestas/{id}` aparece como `tiempo_excedido`, con `inicio + 4 h` (14 400 s).
+    let (estado, detalle_d) = e
+        .pedir(
+            Method::GET,
+            &format!("/respuestas/{hoja_d}"),
+            Some(&token_d),
+            None,
+        )
+        .await;
+    assert_eq!(estado, StatusCode::OK, "{detalle_d}");
+    assert_eq!(detalle_d["estado"], "tiempo_excedido");
+    assert_eq!(
+        detalle_d["fecha_tiempo_fin"],
+        "2020-01-01T14:00:00.000000-05:00"
+    );
+    assert_eq!(detalle_d["fecha_tiempo_transcurrido"], 14_400);
+    assert!(detalle_d["_links"]["finalizar"].is_null(), "{detalle_d}");
+
+    // En asignaciones del personal y en `/revisiones` figura como `tiempo_excedido` y es
+    // calificable por el psicólogo conservando las respuestas enviadas a tiempo.
+    let (estado, asignaciones_d) = e
+        .pedir(
+            Method::GET,
+            &format!("/respuestas/asignaciones?postulante_id={postulante_d}"),
+            Some(&admin),
+            None,
+        )
+        .await;
+    assert_eq!(estado, StatusCode::OK);
+    assert_eq!(asignaciones_d["items"][0]["estado"], "tiempo_excedido");
+
+    let (estado, revisiones_lista) = e
+        .pedir(Method::GET, "/revisiones", Some(&token_laura), None)
+        .await;
+    assert_eq!(estado, StatusCode::OK, "{revisiones_lista}");
+    let item_vencido = revisiones_lista["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["respuesta_id"] == hoja_d.as_str())
+        .expect("la hoja con tiempo_excedido debe aparecer en /revisiones");
+    assert_eq!(item_vencido["estado"], "tiempo_excedido");
+    assert!(item_vencido["_links"]["revisar"].is_object());
+
+    let (ruta_rev_d, cuerpo_rev_d) = revision(&hoja_d);
+    let (estado, cuerpo) = e
+        .pedir(
+            Method::POST,
+            &ruta_rev_d,
+            Some(&token_laura),
+            Some(cuerpo_rev_d),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::CREATED, "{cuerpo}");
+
+    let (estado, rev_detalle_d) = e
+        .pedir(Method::GET, &ruta_rev_d, Some(&token_laura), None)
+        .await;
+    assert_eq!(estado, StatusCode::OK, "{rev_detalle_d}");
+    assert_eq!(rev_detalle_d["estado"], "tiempo_excedido");
+    assert_eq!(
+        rev_detalle_d["evaluacion"]["examenes"][0]["puntos_obtenidos"], 1,
+        "solo suma la pregunta contestada dentro de las 4 horas: {rev_detalle_d}"
+    );
+
+    // Tarea periódica en segundo plano: vence una hoja en `en_proceso` sin peticiones HTTP.
+    let postulante_e = "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f60";
+    let clave_e = e
+        .registrar_postulante(&admin, postulante_e, "76666662")
+        .await;
+    let token_e = e.token("76666662", &clave_e).await;
+    let hoja_e = asignar(&e, &admin, &evaluacion_id, postulante_e).await;
+    let (estado, _) = e
+        .pedir(
+            Method::PATCH,
+            &format!("/respuestas/{hoja_e}/estado"),
+            Some(&token_e),
+            Some(json!({ "accion": "empezar" })),
+        )
+        .await;
+    assert_eq!(estado, StatusCode::OK);
+    respuestas_col
+        .update_one(
+            doc! { "_id": &hoja_e },
+            doc! { "$set": { "fecha_tiempo_inicio": "2020-05-10T08:30:00.000000-05:00" } },
+        )
+        .await
+        .unwrap();
+
+    let vigia_rapido = iniciar_vigia_vencimiento(e.db.clone(), Duration::from_millis(40)).unwrap();
+    let mut vencida_en_bd = None;
+    for _ in 0..50 {
+        let doc = respuestas_col
+            .find_one(doc! { "_id": &hoja_e })
+            .await
+            .unwrap()
+            .unwrap();
+        if doc.get_str("estado").ok() == Some("tiempo_excedido") {
+            vencida_en_bd = Some(doc);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    }
+    drop(vigia_rapido);
+    let vencida_en_bd = vencida_en_bd.expect("el vigia debio pasar la hoja a tiempo_excedido");
+    assert_eq!(
+        vencida_en_bd.get_str("fecha_tiempo_fin").unwrap(),
+        "2020-05-10T12:30:00.000000-05:00"
     );
 
     // SEC-08: tras varios fallos para un documento, ni la contraseña correcta entra (429).

@@ -115,17 +115,17 @@ Routes are grouped by scope; each `cmd/api/src/controller/*/route.rs` is the sou
   - `PUT /psicologos/{id}` — update a psychologist (`404` if not found, `409` if `documento` or `colegiatura` exists); `password` is optional and, when provided, replaces the hash and revokes their active session (`401` at once)
   - `DELETE /psicologos/{id}` — delete a psychologist and close their session, so their token is rejected (`401`) at once (`204`; `404` if it does not exist). Reviews they graded keep their signature. If the session cannot be closed it answers `503` and the psychologist stays marked (they cannot log in, they still appear in the list): repeat the request to finish
 - `/respuestas`
-  - `GET /respuestas` — unfinished respuestas of a candidate (a candidate gets their own; staff pass `postulante_id`)
+  - `GET /respuestas` — pending respuestas (`creado`, `en_proceso`) of a candidate (a candidate gets their own; staff pass `postulante_id`); evaluations in `en_proceso` that reach 4 hours automatically transition to `tiempo_excedido` (`fecha_tiempo_fin = fecha_tiempo_inicio + 4 h`, both on access and via a 60 s background sweep) and leave this list
   - `GET /respuestas/asignaciones` — assignments with their evaluation context (staff)
   - `GET /respuestas/{id}` — a candidate reads only their own, without points (and without questions before starting); staff read any, complete
   - `PATCH /respuestas/{id}/estado` — owner only; body `{"accion":"empezar"}` or `{"accion":"finalizar"}`
     - `empezar`: `creado → en_proceso` (sets `fecha_tiempo_inicio`)
-    - `finalizar`: `en_proceso → finalizado` (sets `fecha_tiempo_fin`)
-  - `POST /respuestas/{id}/examenes/{examen_id}/preguntas/{pregunta_id}/contestaciones` — owner only, while `en_proceso`; one answer per question
+    - `finalizar`: `en_proceso → finalizado` (sets `fecha_tiempo_fin`; `409` if the 4-hour window already expired, transitioning to `tiempo_excedido`)
+  - `POST /respuestas/{id}/examenes/{examen_id}/preguntas/{pregunta_id}/contestaciones` — owner only, while `en_proceso` and within 4 hours (`409` once expired); one answer per question
 - `/revisiones`
-  - `GET /revisiones` — finished respuestas to grade
-  - `GET /revisiones/{respuesta_id}` — a graded respuesta, with the signature (name and colegiatura) of the psychologist who graded it
-  - `POST /revisiones/{respuesta_id}` — grade a finished respuesta (also accepts `PATCH`). Only a psychologist grades (an admin gets `403`): the review is signed with their name and colegiatura at that moment, stored in the respuesta and returned as `psicologo`
+  - `GET /revisiones` — closed respuestas (`finalizado` and `tiempo_excedido`) to grade
+  - `GET /revisiones/{respuesta_id}` — a closed respuesta, with the signature (name and colegiatura) of the psychologist who graded it
+  - `POST /revisiones/{respuesta_id}` — grade a `finalizado` or `tiempo_excedido` respuesta (also accepts `PATCH`). Only a psychologist grades (an admin gets `403`): the review is signed with their name and colegiatura at that moment, stored in the respuesta and returned as `psicologo`
 - `POST /login` — universal login (returns JWT with role)
 - `POST /logout` — close the session (the token stops working)
 

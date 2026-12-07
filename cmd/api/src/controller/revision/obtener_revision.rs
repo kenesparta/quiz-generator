@@ -6,13 +6,14 @@ use crate::controller::revision::dto::{
 use crate::mongo::psicologo::write::PsicologoMongo;
 use crate::mongo::respuesta::RespuestaMongo;
 use actix_web::{HttpResponse, web};
+use quizz_common::domain::value_objects::zona_horaria::ahora_lima;
 use quizz_core::respuesta::use_case::obtener_revision::{InputData, ObtenerRevisionPorId};
 
 pub struct ObtenerRevisionController;
 
 impl ObtenerRevisionController {
-    /// Una hoja finalizada con su calificación. El psicólogo que se muestra es la firma de
-    /// quien la calificó (guardada en la hoja), no quien la consulta.
+    /// Una hoja cerrada (`finalizado` o `tiempo_excedido`) con su calificación. El psicólogo que
+    /// se muestra es la firma de quien la calificó (guardada en la hoja), no quien la consulta.
     pub async fn get(
         respuesta_id: web::Path<String>,
         db: web::Data<mongodb::Database>,
@@ -21,6 +22,7 @@ impl ObtenerRevisionController {
             ObtenerRevisionPorId::new(RespuestaMongo::new(db.clone()), PsicologoMongo::new(db))
                 .ejecutar(InputData {
                     revision_id: respuesta_id.into_inner(),
+                    ahora: ahora_lima(),
                 })
                 .await?;
 
@@ -37,6 +39,7 @@ impl ObtenerRevisionController {
         Ok(HttpResponse::Ok().json(RevisionDetalleDTO {
             id: output.id,
             postulante_id: output.postulante_id,
+            estado: output.estado.to_string(),
             resultado: output.resultado,
             revision: output.revision,
             fecha_tiempo_inicio: output.fecha_tiempo_inicio,

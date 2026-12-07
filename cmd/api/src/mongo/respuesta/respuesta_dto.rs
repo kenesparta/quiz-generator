@@ -243,6 +243,15 @@ mod tests {
         let respuesta = dto.a_dominio().unwrap();
         assert_eq!(respuesta.estado, Estado::EnProceso);
         assert_eq!(respuesta.evaluacion.examenes[0].puntos_obtenidos(), 1);
+
+        let mut vencida = documento("no");
+        vencida.insert("estado", "tiempo_excedido");
+        vencida.insert("fecha_tiempo_fin", "2026-10-05T14:00:00.000000-05:00");
+        let respuesta_vencida = bson::from_document::<RespuestaDTO>(vencida)
+            .unwrap()
+            .a_dominio()
+            .unwrap();
+        assert_eq!(respuesta_vencida.estado, Estado::TiempoExcedido);
     }
 
     #[test]

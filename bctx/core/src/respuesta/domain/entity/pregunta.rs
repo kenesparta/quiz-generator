@@ -8,10 +8,11 @@ use std::collections::HashMap;
 
 pub type Puntaje = HashMap<String, u32>;
 
-/// Lo necesario para corregir una contestación: el estado de la hoja de respuestas y la
+/// Lo necesario para corregir una contestación: el estado e inicio de la hoja de respuestas y la
 /// pregunta tal como quedó en su copia de la evaluación (incluida la clave de corrección).
 pub struct PreguntaACorregir {
     pub estado: Estado,
+    pub fecha_tiempo_inicio: String,
     pub tipo_de_pregunta: TipoPregunta,
     pub alternativas: HashMap<String, String>,
     pub puntaje: Puntaje,

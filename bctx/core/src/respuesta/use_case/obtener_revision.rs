@@ -2,20 +2,27 @@ use crate::psicologo::domain::value_object::id::PsicologoID;
 use crate::respuesta::domain::entity::evaluacion::Evaluacion;
 use crate::respuesta::domain::entity::examen::Examen;
 use crate::respuesta::domain::entity::pregunta::Pregunta;
-use crate::respuesta::domain::entity::respuesta::Respuesta;
+use crate::respuesta::domain::entity::respuesta::{Estado, Respuesta};
 use crate::respuesta::domain::entity::revision::Firma;
 use crate::respuesta::domain::error::respuesta::RespuestaError;
 use crate::respuesta::domain::value_object::id::RespuestaID;
-use crate::respuesta::provider::repositorio::{RepositorioFirma, RepositorioObtenerRevisionPorId};
+use crate::respuesta::provider::repositorio::{
+    FiltroEnProceso, RepositorioFirma, RepositorioObtenerRevisionPorId,
+    RepositorioVencimientoRespuesta,
+};
+use crate::respuesta::use_case::vencer_evaluaciones::vencer_hojas_en_proceso;
+use quizz_common::domain::value_objects::zona_horaria::FechaHora;
 use std::collections::HashMap;
 
 pub struct InputData {
     pub revision_id: String,
+    pub ahora: FechaHora,
 }
 
 pub struct OutputData {
     pub id: String,
     pub postulante_id: String,
+    pub estado: Estado,
     pub resultado: String,
     pub revision: String,
     pub fecha_tiempo_inicio: String,
@@ -104,26 +111,35 @@ impl From<Pregunta> for OutputPregunta {
     }
 }
 
-/// Una hoja finalizada con su calificación y la firma de quien la calificó (no de quien la
-/// consulta).
+/// Una hoja cerrada (`Finalizado` o `TiempoExcedido`) con su calificación y la firma de quien la
+/// calificó (no de quien la consulta).
 pub struct ObtenerRevisionPorId<R, F> {
     repo: R,
     firmas: F,
 }
 
-impl<R: RepositorioObtenerRevisionPorId, F: RepositorioFirma> ObtenerRevisionPorId<R, F> {
+impl<R: RepositorioObtenerRevisionPorId + RepositorioVencimientoRespuesta, F: RepositorioFirma>
+    ObtenerRevisionPorId<R, F>
+{
     pub fn new(repo: R, firmas: F) -> Self {
         Self { repo, firmas }
     }
 
     pub async fn ejecutar(&self, input: InputData) -> Result<OutputData, RespuestaError> {
         let respuesta_id = RespuestaID::new(&input.revision_id)?;
+        vencer_hojas_en_proceso(
+            &self.repo,
+            FiltroEnProceso::PorHoja(&respuesta_id),
+            input.ahora,
+        )
+        .await?;
         let respuesta = self.repo.obtener_revision_por_id(&respuesta_id).await?;
         let firma = self.firma(&respuesta).await?;
 
         Ok(OutputData {
             id: respuesta.id.to_string(),
             postulante_id: respuesta.postulante.to_string(),
+            estado: respuesta.estado,
             resultado: respuesta.resultado,
             revision: respuesta.revision.to_string(),
             fecha_tiempo_inicio: respuesta.fecha_tiempo_inicio,
@@ -153,6 +169,7 @@ mod tests {
     use crate::evaluacion::value_object::id::EvaluacionID;
     use crate::postulante::domain::value_object::id::PostulanteID;
     use crate::respuesta::domain::entity::respuesta::{Estado, Revision};
+    use crate::respuesta::provider::repositorio::HojaEnProceso;
 
     const HOJA: &str = "0b9f1a52-3d4e-4f60-8a7b-9c0d1e2f3a4b";
     const PSICOLOGA: &str = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
@@ -197,10 +214,28 @@ mod tests {
         }
     }
 
+    impl RepositorioVencimientoRespuesta for &Falso {
+        async fn listar_en_proceso(
+            &self,
+            _: FiltroEnProceso<'_>,
+        ) -> Result<Vec<HojaEnProceso>, RespuestaError> {
+            Ok(Vec::new())
+        }
+
+        async fn vencer_en_proceso(
+            &self,
+            _: &RespuestaID,
+            _: FechaHora,
+        ) -> Result<bool, RespuestaError> {
+            Ok(false)
+        }
+    }
+
     async fn obtener(falso: &Falso) -> Option<Firma> {
         ObtenerRevisionPorId::new(falso, falso)
             .ejecutar(InputData {
                 revision_id: HOJA.to_string(),
+                ahora: FechaHora::parse_rfc3339("2026-10-16T10:00:00-05:00").unwrap(),
             })
             .await
             .unwrap()

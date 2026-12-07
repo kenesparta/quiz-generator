@@ -3,6 +3,7 @@ use crate::mongo::postulante::write::PostulanteMongo;
 use crate::mongo::repositorio::{MongoRepository, es_clave_duplicada};
 use crate::mongo::respuesta::RespuestaMongo;
 use crate::mongo::respuesta::documento::{EvaluacionMongoDTO, RespuestaMongoDTO};
+use futures::TryStreamExt;
 use mongodb::bson;
 use mongodb::bson::{Bson, Document, doc};
 use quizz_common::domain::value_objects::zona_horaria::{FechaHora, formatear_rfc3339};
@@ -15,7 +16,8 @@ use quizz_core::respuesta::domain::entity::respuesta::{Estado, RespuestaEvaluaci
 use quizz_core::respuesta::domain::error::respuesta::RespuestaError;
 use quizz_core::respuesta::domain::value_object::id::RespuestaID;
 use quizz_core::respuesta::provider::repositorio::{
-    RepositorioEstadoRespuesta, RepositorioRespuestaEscritura,
+    EstadoHoja, FiltroEnProceso, HojaEnProceso, RepositorioEstadoRespuesta,
+    RepositorioRespuestaEscritura, RepositorioVencimientoRespuesta,
 };
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -41,7 +43,24 @@ fn filtro_hoja(id: &RespuestaID, postulante_id: &PostulanteID) -> Document {
 #[derive(Deserialize)]
 struct HojaParaCorregir {
     estado: String,
+    #[serde(default)]
+    fecha_tiempo_inicio: String,
     evaluacion: EvaluacionParaCorregir,
+}
+
+#[derive(Deserialize)]
+struct FilaEstadoHoja {
+    estado: String,
+    #[serde(default)]
+    fecha_tiempo_inicio: String,
+}
+
+#[derive(Deserialize)]
+struct FilaEnProceso {
+    #[serde(rename = "_id")]
+    id: String,
+    #[serde(default)]
+    fecha_tiempo_inicio: String,
 }
 
 #[derive(Deserialize)]
@@ -185,6 +204,7 @@ impl RepositorioRespuestaEscritura for RespuestaMongo {
             .find_one(filtro_hoja(&contestacion.id, &contestacion.postulante_id))
             .projection(doc! {
                 "estado": 1,
+                "fecha_tiempo_inicio": 1,
                 "evaluacion.examenes._id": 1,
                 "evaluacion.examenes.preguntas._id": 1,
                 "evaluacion.examenes.preguntas.tipo_de_pregunta": 1,
@@ -224,11 +244,29 @@ impl RepositorioRespuestaEscritura for RespuestaMongo {
 
         Ok(PreguntaACorregir {
             estado: Estado::from_str(&hoja.estado).map_err(|_| dato_corrupto("estado"))?,
+            fecha_tiempo_inicio: hoja.fecha_tiempo_inicio,
             tipo_de_pregunta: TipoPregunta::from_str(&pregunta.tipo_de_pregunta)
                 .map_err(|_| dato_corrupto("tipo_de_pregunta"))?,
             alternativas: pregunta.alternativas,
             puntaje,
         })
+    }
+
+    async fn marcar_tiempo_excedido(
+        &self,
+        id: &RespuestaID,
+        postulante_id: &PostulanteID,
+        fecha_fin: FechaHora,
+    ) -> Result<bool, RespuestaError> {
+        <Self as RepositorioEstadoRespuesta>::transicionar(
+            self,
+            id,
+            postulante_id,
+            Estado::EnProceso,
+            Estado::TiempoExcedido,
+            fecha_fin,
+        )
+        .await
     }
 }
 
@@ -238,26 +276,26 @@ impl RepositorioEstadoRespuesta for RespuestaMongo {
         &self,
         id: &RespuestaID,
         postulante_id: &PostulanteID,
-    ) -> Result<Option<Estado>, RespuestaError> {
-        let Some(documento) = self
+    ) -> Result<Option<EstadoHoja>, RespuestaError> {
+        let Some(fila) = self
             .get_collection()
+            .clone_with_type::<FilaEstadoHoja>()
             .find_one(filtro_hoja(id, postulante_id))
-            .projection(doc! { "estado": 1 })
+            .projection(doc! { "estado": 1, "fecha_tiempo_inicio": 1 })
             .await
             .map_err(error_bd("leer el estado"))?
         else {
             return Ok(None);
         };
 
-        documento
-            .get_str("estado")
-            .ok()
-            .and_then(|estado| Estado::from_str(estado).ok())
-            .map(Some)
-            .ok_or_else(|| {
-                error!("hoja {id}: estado no valido");
-                RespuestaError::DatabaseError
-            })
+        let estado = Estado::from_str(&fila.estado).map_err(|_| {
+            error!("hoja {id}: estado no valido");
+            RespuestaError::DatabaseError
+        })?;
+        Ok(Some(EstadoHoja {
+            estado,
+            fecha_tiempo_inicio: fila.fecha_tiempo_inicio,
+        }))
     }
 
     async fn transicionar(
@@ -270,7 +308,7 @@ impl RepositorioEstadoRespuesta for RespuestaMongo {
     ) -> Result<bool, RespuestaError> {
         let campo_fecha = match hacia {
             Estado::EnProceso => "fecha_tiempo_inicio",
-            Estado::Finalizado => "fecha_tiempo_fin",
+            Estado::Finalizado | Estado::TiempoExcedido => "fecha_tiempo_fin",
             Estado::Creado => return Err(RespuestaError::TransicionNoAplicada),
         };
 
@@ -287,6 +325,73 @@ impl RepositorioEstadoRespuesta for RespuestaMongo {
             .update_one(filtro, actualizacion)
             .await
             .map_err(error_bd("cambiar el estado"))?;
+        Ok(resultado.matched_count > 0)
+    }
+}
+
+impl RepositorioVencimientoRespuesta for RespuestaMongo {
+    async fn listar_en_proceso(
+        &self,
+        filtro: FiltroEnProceso<'_>,
+    ) -> Result<Vec<HojaEnProceso>, RespuestaError> {
+        let mut consulta = doc! { "estado": Estado::EnProceso.to_string() };
+        match filtro {
+            FiltroEnProceso::Todas => {}
+            FiltroEnProceso::PorHoja(id) => {
+                consulta.insert("_id", id.to_string());
+            }
+            FiltroEnProceso::PorPostulante(postulante_id) => {
+                consulta.insert("postulante_id", postulante_id.to_string());
+            }
+        }
+
+        let filas: Vec<FilaEnProceso> = self
+            .get_collection()
+            .clone_with_type::<FilaEnProceso>()
+            .find(consulta)
+            .projection(doc! { "_id": 1, "fecha_tiempo_inicio": 1 })
+            .await
+            .map_err(error_bd("listar hojas en proceso"))?
+            .try_collect()
+            .await
+            .map_err(error_bd("leer hojas en proceso"))?;
+
+        filas
+            .into_iter()
+            .map(|fila| {
+                let id = RespuestaID::new(&fila.id).map_err(|_| {
+                    error!("hoja en proceso con _id no valido: {:?}", fila.id);
+                    RespuestaError::DatabaseError
+                })?;
+                Ok(HojaEnProceso {
+                    id,
+                    fecha_tiempo_inicio: fila.fecha_tiempo_inicio,
+                })
+            })
+            .collect()
+    }
+
+    async fn vencer_en_proceso(
+        &self,
+        id: &RespuestaID,
+        fecha_fin: FechaHora,
+    ) -> Result<bool, RespuestaError> {
+        let filtro = doc! {
+            "_id": id.to_string(),
+            "estado": Estado::EnProceso.to_string(),
+        };
+        let actualizacion = doc! {
+            "$set": {
+                "estado": Estado::TiempoExcedido.to_string(),
+                "fecha_tiempo_fin": formatear_rfc3339(&fecha_fin),
+            }
+        };
+
+        let resultado = self
+            .get_collection()
+            .update_one(filtro, actualizacion)
+            .await
+            .map_err(error_bd("marcar tiempo excedido"))?;
         Ok(resultado.matched_count > 0)
     }
 }

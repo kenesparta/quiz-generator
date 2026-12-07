@@ -3,6 +3,7 @@ use crate::controller::error::ApiError;
 use crate::controller::respuesta::dto::ContestacionDTO;
 use crate::mongo::respuesta::RespuestaMongo;
 use actix_web::{HttpMessage, HttpRequest, HttpResponse, web};
+use quizz_common::domain::value_objects::zona_horaria::ahora_lima;
 use quizz_core::respuesta::use_case::responder_evaluacion::{InputData, ResponderEvaluacion};
 use serde_json::json;
 
@@ -29,6 +30,7 @@ impl ContestarPreguntaController {
                 examen_id,
                 pregunta_id,
                 respuestas: body.into_inner().respuestas,
+                ahora: ahora_lima(),
             })
             .await?;
 

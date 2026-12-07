@@ -5,6 +5,7 @@
 @examId3 = 8e65028c-30e6-47e5-b7dc-121ee2133d49
 @examId4 = 4f305685-80d2-4724-b169-d1bd1901fe44
 @evaluacionId = 2cf52b7a-0ee3-43a9-9b89-4a8baaa22250
+@evaluacionId02 = da869c1d-70ae-46f8-97f2-947156523b93
 
 ### Crear Evaluacion
 POST {{baseUrl}}/evaluaciones/{{evaluacionId}}
@@ -36,3 +37,28 @@ Content-Type: application/json
 Authorization: Bearer {{token_psicologo}}
 
 {}
+
+### Crear Evaluacion BIIB
+POST {{baseUrl}}/evaluaciones/{{evaluacionId02}}
+Content-Type: application/json
+Authorization: Bearer {{token_psicologo}}
+
+{
+  "titulo": "Proceso de evaluacion BIIB",
+  "descripcion": "Aqui el proceso de evaluacion para la licencia B-IIB"
+}
+
+### Agregar examenes a evaluacion BIIB
+PUT {{baseUrl}}/evaluaciones/{{evaluacionId02}}
+Content-Type: application/json
+Authorization: Bearer {{token_psicologo}}
+
+{
+  "examenes": [
+    "{{examId}}",
+    "{{examId2}}",
+    "{{examId3}}",
+    "{{examId4}}"
+  ]
+}
+

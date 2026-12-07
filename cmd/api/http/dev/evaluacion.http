@@ -38,6 +38,8 @@ Authorization: Bearer {{token_psicologo}}
 
 {}
 
+
+
 ### Crear Evaluacion BIIB
 POST {{baseUrl}}/evaluaciones/{{evaluacionId02}}
 Content-Type: application/json
@@ -62,3 +64,10 @@ Authorization: Bearer {{token_psicologo}}
   ]
 }
 
+
+### Publicar la evaluacion BIIB
+PATCH {{baseUrl}}/evaluaciones/{{evaluacionId02}}
+Content-Type: application/json
+Authorization: Bearer {{token_psicologo}}
+
+{}

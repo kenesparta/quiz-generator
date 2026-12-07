@@ -7,6 +7,9 @@ Entiende el subconjunto del cliente HTTP de JetBrains que usan esos archivos: bl
 variables `@nombre = valor`, comentarios `#`, cabeceras, cuerpo JSON y manejadores
 `> {% client.global.set("token_x", response.body.token); %}`. Cualquier otra sintaxis detiene
 la generación con el archivo y la línea, en vez de producir una petición incorrecta.
+
+Los `POST /login` sin manejador guardan su token en `token_<rol>`, y las variables `@token_x`
+salen siempre vacías aunque el .http tenga un token pegado.
 """
 
 import json
@@ -16,7 +19,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 DEV = RAIZ / "cmd/api/http/dev"
-SALIDA = RAIZ / "postman/quiz-generator.postman_collection.json"
+SALIDA = RAIZ / "cmd/api/http/postman/quiz-generator.postman_collection.json"
 
 # Orden del flujo: login, cuentas, exámenes, evaluación, asignación y respuestas, revisión.
 # Un .http que no esté en la lista se agrega al final, en orden alfabético.
@@ -48,6 +51,15 @@ como `Authorization: Bearer`.
 2. Cambia `baseUrl` en las variables de la colección si la API no corre en `http://localhost:8008`.
 
 No compartas la colección con tokens: caducan y son firmas reales del secreto de quien los generó."""
+
+
+# `rol` en la respuesta del login es postulante, psicologo o admin: da el nombre de la variable.
+GUARDAR_TOKEN_POR_ROL = [
+    "if (pm.response.code === 200) {",
+    "    const { rol, token } = pm.response.json();",
+    "    pm.collectionVariables.set(`token_${rol}`, token);",
+    "}",
+]
 
 
 class ErrorDeSintaxis(Exception):
@@ -90,6 +102,10 @@ def url(cruda, archivo, n):
     return resultado
 
 
+def evento_de_prueba(script):
+    return [{"listen": "test", "script": {"type": "text/javascript", "exec": script}}]
+
+
 def script_de_prueba(manejadores, archivo, n):
     """Traduce cada `client.global.set("x", response.body.y)` a una variable de la colección."""
     script = []
@@ -103,7 +119,7 @@ def script_de_prueba(manejadores, archivo, n):
             f'    pm.collectionVariables.set("{variable}", pm.response.json().{campo});',
             "}",
         ]
-    return [{"listen": "test", "script": {"type": "text/javascript", "exec": script}}]
+    return evento_de_prueba(script)
 
 
 def peticion(bloque, archivo):
@@ -129,6 +145,8 @@ def peticion(bloque, archivo):
     item = {"name": bloque["titulo"], "request": req, "response": []}
     if bloque["manejadores"]:
         item["event"] = script_de_prueba(bloque["manejadores"], archivo, n)
+    elif (metodo, cruda) == ("POST", "{{baseUrl}}/login"):
+        item["event"] = evento_de_prueba(GUARDAR_TOKEN_POR_ROL)
     return item
 
 
@@ -180,6 +198,8 @@ def analizar(bloque, archivo, variables):
                 continue
             if m := VARIABLE.match(linea):
                 nombre, valor = m.group(1), m.group(2).strip()
+                if nombre.startswith("token_"):
+                    valor = ""  # un token pegado a mano no debe llegar a la colección
                 if variables.get(nombre, valor) != valor:
                     falla(archivo, n, f"@{nombre} tiene otro valor en otro archivo")
                 variables[nombre] = valor

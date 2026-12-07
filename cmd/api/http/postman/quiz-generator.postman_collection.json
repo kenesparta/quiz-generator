@@ -49,7 +49,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "if (pm.response.code === 200) {",
-                  "    pm.collectionVariables.set(\"token_postulante\", pm.response.json().token);",
+                  "    const { rol, token } = pm.response.json();",
+                  "    pm.collectionVariables.set(`token_${rol}`, token);",
                   "}"
                 ]
               }
@@ -97,7 +98,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "if (pm.response.code === 200) {",
-                  "    pm.collectionVariables.set(\"token_psicologo\", pm.response.json().token);",
+                  "    const { rol, token } = pm.response.json();",
+                  "    pm.collectionVariables.set(`token_${rol}`, token);",
                   "}"
                 ]
               }
@@ -145,7 +147,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "if (pm.response.code === 200) {",
-                  "    pm.collectionVariables.set(\"token_admin\", pm.response.json().token);",
+                  "    const { rol, token } = pm.response.json();",
+                  "    pm.collectionVariables.set(`token_${rol}`, token);",
                   "}"
                 ]
               }
@@ -1313,6 +1316,135 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "Crear Evaluacion BIIB",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/evaluaciones/{{evaluacionId02}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "evaluaciones",
+                "{{evaluacionId02}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_psicologo}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titulo\": \"Proceso de evaluacion BIIB\",\n  \"descripcion\": \"Aqui el proceso de evaluacion para la licencia B-IIB\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Agregar examenes a evaluacion BIIB",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/evaluaciones/{{evaluacionId02}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "evaluaciones",
+                "{{evaluacionId02}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_psicologo}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"examenes\": [\n    \"{{examId}}\",\n    \"{{examId2}}\",\n    \"{{examId3}}\",\n    \"{{examId4}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Publicar la evaluacion BIIB",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/evaluaciones/{{evaluacionId02}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "evaluaciones",
+                "{{evaluacionId02}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token_psicologo}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
         }
       ]
     },
@@ -2029,6 +2161,11 @@
     {
       "key": "evaluacionId",
       "value": "2cf52b7a-0ee3-43a9-9b89-4a8baaa22250",
+      "type": "string"
+    },
+    {
+      "key": "evaluacionId02",
+      "value": "da869c1d-70ae-46f8-97f2-947156523b93",
       "type": "string"
     },
     {
